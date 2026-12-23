@@ -27,7 +27,7 @@
       color: var(--text);
       min-height: 100vh;
     }
-    .app { max-width: 1480px; margin: 0 auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+    .app { max-width: 1560px; margin: 0 auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
     .topbar {
       background: var(--panel);
       border: 1px solid var(--border);
@@ -57,9 +57,12 @@
     button.ok-btn { background: rgba(16, 185, 129, .18); border-color: rgba(16, 185, 129, .5); color: #a7f3d0; }
     .auth-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: minmax(210px, 1.1fr) minmax(320px, 2fr) minmax(220px, 1.2fr) minmax(170px, 1fr) 100px 140px auto auto;
       gap: 8px;
       align-items: center;
+    }
+    @media (max-width: 1380px) {
+      .auth-grid { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
     }
     .key-wrap { display: flex; gap: 6px; }
     .key-wrap input { flex: 1; min-width: 0; }
@@ -71,7 +74,7 @@
     }
     .card h3 { margin: 0; font-size: 15px; }
     .muted { color: var(--muted); font-size: 12px; line-height: 1.45; }
-    .presets { display: grid; grid-template-columns: 1fr; gap: 7px; max-height: 360px; overflow: auto; }
+    .presets { display: grid; grid-template-columns: 1fr; gap: 7px; max-height: 330px; overflow: auto; }
     .preset-item {
       text-align: left; padding: 10px 12px; border-radius: 11px;
       background: var(--panel-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px;
@@ -90,6 +93,12 @@
       font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
       border: 2px solid #fff;
     }
+    .toggle-box {
+      display: flex; align-items: center; gap: 8px; font-size: 12px;
+      background: #0f131d; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
+      cursor: pointer;
+    }
+    .toggle-box input { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--accent-2); }
     .grid-3x2 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
     @media (max-width: 900px) { .grid-3x2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 560px) { .grid-3x2 { grid-template-columns: 1fr; } }
@@ -129,7 +138,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.23-1</span>
+        <span class="badge" id="versionBadge">v2026.12.23-2</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -177,8 +186,8 @@
         <option value="1024x1536">1024×1536 (2:3)</option>
       </select>
 
-      <button id="saveAuthBtn" class="primary" type="button">Сохранить ключи</button>
-      <button id="testAuthBtn" type="button">Тест ключа</button>
+      <button id="saveAuthBtn" class="primary" type="button">Сохранить</button>
+      <button id="testAuthBtn" type="button">Тест</button>
     </div>
     <div class="muted" id="authHint">Ключи OpenAI и SpicyAPI хранятся раздельно в IndexedDB, localStorage и window.name.</div>
   </header>
@@ -199,6 +208,16 @@
         <span class="muted">Выберите фото персонажа или композиции</span>
         <div class="pin-layer" id="pinLayer"></div>
       </div>
+
+      <label class="toggle-box">
+        <input type="checkbox" id="identityLockChk" checked />
+        <span>Жёстко держать лицо, причёску и пропорции</span>
+      </label>
+
+      <label class="toggle-box">
+        <input type="checkbox" id="antiUncannyChk" checked />
+        <span>Анти-зловещая долина (живая кожа, поры, плёнка)</span>
+      </label>
 
       <label class="muted">Описание персонажа / объекта</label>
       <textarea id="charDescInput" rows="3" placeholder="Внешность, одежда, детали..."></textarea>
@@ -257,10 +276,16 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.23-1';
+  const APP_VERSION = 'v2026.12.23-2';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
+
+  const IDENTITY_LOCK_PROMPT =
+    'IDENTITY LOCK: Using the uploaded reference image directly, preserve the exact same person — identical facial structure, eyes, eyebrows, nose, lips, jawline, skin tone, hairline, hairstyle, body proportions, and outfit. Do not change ethnicity, age, or facial geometry.';
+
+  const ANTI_UNCANNY_PROMPT =
+    'PHOTOREALISM: Captured as a candid real photograph on a 35mm camera. Natural human skin texture with subtle pores, fine lines, tiny imperfections, natural skin sheen, and slight facial asymmetry. Realistic eyes with natural sclera and authentic catchlights. Flyaway hairs, natural fabric creases, organic film grain, unretouched look, zero plastic or airbrushed CGI skin, no uncanny valley.';
 
   const PROVIDERS = {
     openai: { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-image-2.6-sunburst', visionModel: 'gpt-4o-mini' },
@@ -279,12 +304,12 @@
       name: 'Экшн',
       description: '6 динамичных кинокадров без рыбьего глаза: дверь, крик, удар, низкая стойка, бег и колесо',
       shots: [
-        { title: '01. Приоткрытая дверь', prompt: 'Cinematic movie still photographed from inside a room looking toward a partially open doorway. Natural beam of side light illuminates the character standing in the doorway with one hand resting on the doorframe, focused dramatic expression, natural shadows, 35mm lens, keeping the same character appearance, hair, and outfit from the reference.' },
-        { title: '02. Крик в упор', prompt: 'Dramatic close-up movie portrait captured with a 35mm-50mm rectilinear lens (no fisheye distortion). The character is shouting an emotional line in an intense action-drama scene, dynamic facial expression, dramatic side and rim lighting, crisp film texture, keeping the same character appearance, hair, and outfit from the reference.' },
-        { title: '03. Персонаж бьёт', prompt: 'Dynamic action movie still showing a martial arts or boxing-style punch thrown toward the frame, rotated shoulders and torso, slight natural motion blur on the moving hand while the face and clothing stay sharp and clear, dramatic studio-grade film lighting, keeping the same character appearance, hair, and outfit from the reference.' },
-        { title: '04. На карачках', prompt: 'Low floor-level action movie frame of the character crouched low in a four-point athletic starting stance (hands and knees supporting weight on the ground), head lifted looking forward toward the camera, ready to spring into motion, natural fabric folds and dramatic lighting, keeping the same character appearance, hair, and outfit from the reference.' },
-        { title: '05. Бег на камеру', prompt: '24mm dynamic tracking action-movie shot of the character sprinting rapidly straight toward the camera, energetic stride and arm swing, directional motion blur on the background and edges while the face remains sharp and recognizable, keeping the same character appearance, hair, and outfit from the reference.' },
-        { title: '06. Кадр с колеса', prompt: 'Ultra-low wheel-level cinematic perspective positioned right next to a fast-spinning vehicle wheel kicking up light dust or road spray, with the character framed dynamically in the background to anchor scale and tension, gritty film color grading, keeping the same character appearance, hair, and outfit from the reference.' }
+        { title: '01. Приоткрытая дверь', prompt: 'Cinematic movie still photographed from inside a room looking toward a partially open doorway. Natural beam of side light illuminates the person standing in the doorway with one hand resting on the doorframe, focused dramatic expression, natural shadows, 35mm lens.' },
+        { title: '02. Крик в упор', prompt: 'Dramatic close-up movie portrait captured with a 35mm-50mm rectilinear lens (no fisheye distortion). The person is shouting an emotional line in an intense action-drama scene, dynamic facial expression, dramatic side and rim lighting, crisp film texture.' },
+        { title: '03. Персонаж бьёт', prompt: 'Dynamic action movie still showing a martial arts or boxing-style punch thrown toward the frame, rotated shoulders and torso, slight natural motion blur on the moving hand while the face and clothing stay sharp and clear, dramatic studio-grade film lighting.' },
+        { title: '04. На карачках', prompt: 'Low floor-level action movie frame of the person crouched low in a four-point athletic starting stance (hands and knees supporting weight on the ground), head lifted looking forward toward the camera, ready to spring into motion, natural fabric folds and dramatic lighting.' },
+        { title: '05. Бег на камеру', prompt: '24mm dynamic tracking action-movie shot of the person sprinting rapidly straight toward the camera, energetic stride and arm swing, directional motion blur on the background and edges while the face remains sharp and recognizable.' },
+        { title: '06. Кадр с колеса', prompt: 'Ultra-low wheel-level cinematic perspective positioned right next to a fast-spinning vehicle wheel kicking up light dust or road spray, with the person framed dynamically in the background to anchor scale and tension, gritty film color grading.' }
       ]
     },
     {
@@ -292,6 +317,7 @@
       name: 'Состав фонтана шаров',
       description: 'Разбор композиции из шаров на 6 карточек для каталога',
       calibration: true,
+      isProduct: true,
       shots: [
         { title: '01. Общий вид фонтана', prompt: 'Clean e-commerce product photo of the full balloon bouquet from the reference on a neutral light studio background, crisp lighting, no text.' },
         { title: '02. Верхний акцент', prompt: 'Close-up product shot focusing on the top hero balloons from the reference, glossy highlights, studio lighting.' },
@@ -306,6 +332,7 @@
       name: 'Предметная съёмка',
       description: 'Каталожные ракурсы с пинами и калибровкой',
       calibration: true,
+      isProduct: true,
       shots: [
         { title: '01. Hero packshot', prompt: 'Clean commercial packshot of the object from the reference centered on a seamless light backdrop.' },
         { title: '02. Деталь #1', prompt: 'Macro product detail shot of the primary feature from the reference.' },
@@ -320,12 +347,12 @@
       name: 'Студийный гламур',
       description: 'Чистый глянцевый свет и портретная серия',
       shots: [
-        { title: '01. Портрет бабочка', prompt: 'Studio beauty portrait with butterfly lighting, keeping identity, hair, and outfit consistent.' },
-        { title: '02. Средний план', prompt: 'Medium studio portrait with soft key light and subtle rim light, consistent character.' },
-        { title: '03. Профиль', prompt: 'Sculptural side-profile portrait in studio lighting, consistent character.' },
-        { title: '04. Тёмный фон', prompt: 'Low-key dramatic studio portrait on charcoal backdrop, consistent character.' },
-        { title: '05. Светлый ключ', prompt: 'High-key clean white studio portrait, crisp detail, consistent character.' },
-        { title: '06. В полный рост', prompt: 'Full-body studio fashion shot with balanced shadows, consistent character.' }
+        { title: '01. Портрет бабочка', prompt: 'Studio beauty portrait with butterfly lighting, natural texture, soft falloff.' },
+        { title: '02. Средний план', prompt: 'Medium studio portrait with soft key light and subtle rim light.' },
+        { title: '03. Профиль', prompt: 'Sculptural side-profile portrait in studio lighting.' },
+        { title: '04. Тёмный фон', prompt: 'Low-key dramatic studio portrait on charcoal backdrop.' },
+        { title: '05. Светлый ключ', prompt: 'High-key clean white studio portrait with authentic skin tone.' },
+        { title: '06. В полный рост', prompt: 'Full-body studio fashion shot with balanced shadows and accurate proportions.' }
       ]
     },
     {
@@ -333,12 +360,12 @@
       name: 'Editorial',
       description: 'Журнальная съёмка с акцентом на композицию',
       shots: [
-        { title: '01. Обложка', prompt: 'Magazine editorial portrait with balanced negative space, consistent character.' },
-        { title: '02. Архитектура', prompt: 'Editorial portrait framed by clean architectural lines, consistent character.' },
-        { title: '03. Движение ткани', prompt: 'Editorial shot capturing natural movement of clothing, consistent character.' },
-        { title: '04. Контрастный свет', prompt: 'Hard sunlight editorial portrait with crisp shadows, consistent character.' },
-        { title: '05. Крупный взгляд', prompt: 'Tight editorial close-up with natural skin texture, consistent character.' },
-        { title: '06. Финал серии', prompt: 'Wide editorial frame telling a quiet visual story, consistent character.' }
+        { title: '01. Обложка', prompt: 'Magazine editorial portrait with balanced negative space and authentic film look.' },
+        { title: '02. Архитектура', prompt: 'Editorial portrait framed by clean architectural lines and natural daylight.' },
+        { title: '03. Движение ткани', prompt: 'Editorial shot capturing natural movement of clothing and hair.' },
+        { title: '04. Контрастный свет', prompt: 'Hard sunlight editorial portrait with crisp shadows.' },
+        { title: '05. Крупный взгляд', prompt: 'Tight editorial close-up with natural unretouched skin texture.' },
+        { title: '06. Финал серии', prompt: 'Wide editorial frame telling a quiet visual story.' }
       ]
     },
     {
@@ -346,12 +373,12 @@
       name: 'Лайфстайл',
       description: 'Живые повседневные сцены без постановки',
       shots: [
-        { title: '01. Утренний свет', prompt: 'Natural morning window light lifestyle portrait, consistent character.' },
-        { title: '02. Кофейня', prompt: 'Candid cafe table moment with natural depth of field, consistent character.' },
-        { title: '03. Прогулка', prompt: 'Street-level candid walk in soft daylight, consistent character.' },
-        { title: '04. Дома', prompt: 'Cozy interior lifestyle frame with warm lamps, consistent character.' },
-        { title: '05. За окном', prompt: 'Reflective window-side lifestyle shot, consistent character.' },
-        { title: '06. Закат', prompt: 'Golden hour lifestyle portrait with warm flare, consistent character.' }
+        { title: '01. Утренний свет', prompt: 'Natural morning window light lifestyle portrait, candid relaxed moment.' },
+        { title: '02. Кофейня', prompt: 'Candid cafe table moment with natural depth of field.' },
+        { title: '03. Прогулка', prompt: 'Street-level candid walk in soft daylight, natural motion.' },
+        { title: '04. Дома', prompt: 'Cozy interior lifestyle frame with warm practical lamps.' },
+        { title: '05. За окном', prompt: 'Reflective window-side lifestyle shot with soft overcast light.' },
+        { title: '06. Закат', prompt: 'Golden hour lifestyle portrait with natural warm flare.' }
       ]
     },
     {
@@ -359,12 +386,12 @@
       name: '6 экстремальных кадров',
       description: 'Высокий контраст, скорость и нестандартные углы',
       shots: [
-        { title: '01. Прыжок', prompt: 'Mid-air athletic jump frozen with fast shutter, consistent character.' },
-        { title: '02. Взгляд снизу', prompt: 'Dramatic low-angle upward shot against sky/ceiling, consistent character.' },
-        { title: '03. Дождь и блики', prompt: 'Night rain street scene with neon reflections, consistent character.' },
-        { title: '04. Скоростной трекинг', prompt: 'Panning motion-blur shot following fast movement, consistent character.' },
-        { title: '05. Узкий коридор', prompt: 'Symmetrical perspective corridor shot with tension, consistent character.' },
-        { title: '06. Силуэт в дымке', prompt: 'Atmospheric backlit silhouette with volumetric haze, consistent character.' }
+        { title: '01. Прыжок', prompt: 'Mid-air athletic jump frozen with fast shutter, natural gravity and cloth motion.' },
+        { title: '02. Взгляд снизу', prompt: 'Dramatic low-angle upward shot against sky or ceiling.' },
+        { title: '03. Дождь и блики', prompt: 'Night rain street scene with subtle neon reflections on wet pavement, keeping the exact person from the reference image in focus.' },
+        { title: '04. Скоростной трекинг', prompt: 'Panning motion-blur shot following fast movement while face stays sharp.' },
+        { title: '05. Узкий коридор', prompt: 'Symmetrical perspective corridor shot with cinematic tension.' },
+        { title: '06. Силуэт в дымке', prompt: 'Atmospheric backlit silhouette with volumetric haze, preserving body proportions and hair.' }
       ]
     },
     {
@@ -372,12 +399,12 @@
       name: 'Эмоции +/−',
       description: 'Контрастная палитра состояний лица',
       shots: [
-        { title: '01. Спокойствие', prompt: 'Calm serene expression, soft diffused lighting, consistent character.' },
-        { title: '02. Удивление', prompt: 'Genuine surprised expression, crisp focus, consistent character.' },
-        { title: '03. Ирония', prompt: 'Slight knowing smirk, editorial lighting, consistent character.' },
-        { title: '04. Сосредоточенность', prompt: 'Deep focused gaze, minimal background, consistent character.' },
-        { title: '05. Усталость', prompt: 'Subtle weary expression after long day, natural light, consistent character.' },
-        { title: '06. Восторг', prompt: 'Bright joyful smile, warm studio highlights, consistent character.' }
+        { title: '01. Спокойствие', prompt: 'Calm serene expression, soft diffused lighting, subtle facial micro-tension.' },
+        { title: '02. Удивление', prompt: 'Genuine surprised expression, crisp focus on eyes.' },
+        { title: '03. Ирония', prompt: 'Slight knowing smirk, editorial side lighting.' },
+        { title: '04. Сосредоточенность', prompt: 'Deep focused gaze, minimal background.' },
+        { title: '05. Усталость', prompt: 'Subtle weary expression after a long day, honest natural light.' },
+        { title: '06. Восторг', prompt: 'Bright joyful smile with natural eye crinkles, warm highlights.' }
       ]
     },
     {
@@ -385,12 +412,12 @@
       name: 'Кино и нуар',
       description: 'Глубокие тени, плёночное зерно и драматургия',
       shots: [
-        { title: '01. Жалюзи', prompt: 'Film noir venetian blind shadow across face, 35mm grain, consistent character.' },
-        { title: '02. Мокрый асфальт', prompt: 'Night detective alley frame with reflections, consistent character.' },
-        { title: '03. Настольная лампа', prompt: 'Single desk-lamp chiaroscuro portrait, consistent character.' },
-        { title: '04. Силуэт у окна', prompt: 'Moody backlit window silhouette in noir style, consistent character.' },
-        { title: '05. Крупный план', prompt: 'High-contrast monochrome-leaning cinema close-up, consistent character.' },
-        { title: '06. Дальний план', prompt: 'Wide lonely street cinema frame, consistent character.' }
+        { title: '01. Жалюзи', prompt: 'Film noir venetian blind shadow across face, heavy 35mm grain.' },
+        { title: '02. Мокрый асфальт', prompt: 'Night detective alley frame with wet street reflections.' },
+        { title: '03. Настольная лампа', prompt: 'Single desk-lamp chiaroscuro portrait with deep shadows.' },
+        { title: '04. Силуэт у окна', prompt: 'Moody backlit window silhouette in classic noir style.' },
+        { title: '05. Крупный план', prompt: 'High-contrast monochrome-leaning cinema close-up.' },
+        { title: '06. Дальний план', prompt: 'Wide lonely street cinema frame.' }
       ]
     },
     {
@@ -398,12 +425,12 @@
       name: 'Lookbook',
       description: 'Подача образа, посадки и фактур одежды',
       shots: [
-        { title: '01. Фронт', prompt: 'Clean lookbook front pose showing full silhouette and outfit, consistent character.' },
-        { title: '02. Оборот', prompt: 'Back three-quarter lookbook pose showing cut and back details, consistent character.' },
-        { title: '03. Ворот и плечи', prompt: 'Upper-body lookbook detail shot of collar and fabric weave, consistent character.' },
-        { title: '04. Руки и аксессуары', prompt: 'Close-up of sleeves, cuffs, and styling details, consistent character.' },
-        { title: '05. Шаг', prompt: 'Walking lookbook frame showing natural drape, consistent character.' },
-        { title: '06. Сидя', prompt: 'Seated lookbook pose with clean studio framing, consistent character.' }
+        { title: '01. Фронт', prompt: 'Clean lookbook front pose showing full silhouette and outfit.' },
+        { title: '02. Оборот', prompt: 'Back three-quarter lookbook pose showing cut and back details.' },
+        { title: '03. Ворот и плечи', prompt: 'Upper-body lookbook detail shot of collar and fabric weave.' },
+        { title: '04. Руки и аксессуары', prompt: 'Close-up of sleeves, cuffs, and styling details.' },
+        { title: '05. Шаг', prompt: 'Walking lookbook frame showing natural fabric drape.' },
+        { title: '06. Сидя', prompt: 'Seated lookbook pose with clean studio framing.' }
       ]
     },
     {
@@ -411,12 +438,12 @@
       name: 'Макро и детали',
       description: 'Фокус на текстурах, стекле, металле и свете',
       shots: [
-        { title: '01. Глаза и свет', prompt: 'Tight macro eye-level framing with crisp catchlights, consistent character.' },
-        { title: '02. Ткань', prompt: 'Extreme close-up of textile weave and stitching, consistent character.' },
-        { title: '03. Блики', prompt: 'Shallow depth-of-field bokeh highlights around subject, consistent character.' },
-        { title: '04. Кромка', prompt: 'Edge-focused macro shot with razor-thin DOF, consistent character.' },
-        { title: '05. Капли', prompt: 'Fine water droplets catching studio rim light, consistent character.' },
-        { title: '06. Композит', prompt: 'Balanced macro-inspired portrait framing, consistent character.' }
+        { title: '01. Глаза и свет', prompt: 'Tight macro eye-level framing with crisp realistic catchlights and natural eyelashes.' },
+        { title: '02. Ткань', prompt: 'Extreme close-up of textile weave and stitching on the outfit.' },
+        { title: '03. Блики', prompt: 'Shallow depth-of-field bokeh highlights around subject.' },
+        { title: '04. Кромка', prompt: 'Edge-focused macro shot with razor-thin depth of field.' },
+        { title: '05. Капли', prompt: 'Fine water droplets on skin and clothing catching studio rim light.' },
+        { title: '06. Композит', prompt: 'Balanced macro-inspired portrait framing.' }
       ]
     }
   ];
@@ -426,6 +453,8 @@
     slots: Array.from({ length: 6 }, () => ({ status: 'idle', image: null, error: null })),
     refDataUrl: null,
     charDesc: '',
+    identityLock: true,
+    antiUncanny: true,
     pins: DEFAULT_PINS.map(p => ({ ...p })),
     library: [],
     characters: [],
@@ -511,6 +540,8 @@
     const snap = {
       activePresetId: state.activePresetId,
       charDesc: state.charDesc,
+      identityLock: state.identityLock,
+      antiUncanny: state.antiUncanny,
       pins: state.pins,
       library: state.library.slice(0, 120),
       characters: state.characters.slice(0, 50)
@@ -524,6 +555,8 @@
     if (snap) {
       if (snap.activePresetId && PRESETS.some(p => p.id === snap.activePresetId)) state.activePresetId = snap.activePresetId;
       state.charDesc = snap.charDesc || '';
+      if (typeof snap.identityLock === 'boolean') state.identityLock = snap.identityLock;
+      if (typeof snap.antiUncanny === 'boolean') state.antiUncanny = snap.antiUncanny;
       if (Array.isArray(snap.pins) && snap.pins.length === 6) state.pins = snap.pins;
       if (Array.isArray(snap.library)) state.library = snap.library;
       if (Array.isArray(snap.characters)) state.characters = snap.characters;
@@ -686,6 +719,21 @@
     return '1:1';
   }
 
+  function buildFullPrompt(preset, shot) {
+    const parts = [];
+    if (!preset.isProduct && state.refDataUrl && state.identityLock) {
+      parts.push(IDENTITY_LOCK_PROMPT);
+    }
+    parts.push(shot.prompt);
+    if (state.charDesc.trim()) {
+      parts.push(`Subject details: ${state.charDesc.trim()}.`);
+    }
+    if (!preset.isProduct && state.antiUncanny) {
+      parts.push(ANTI_UNCANNY_PROMPT);
+    }
+    return parts.join(' ');
+  }
+
   async function generateImage(prompt, referenceDataUrl) {
     pullAuthInputs();
     const prov = state.auth.provider;
@@ -693,7 +741,7 @@
 
     if (prov === 'openai') {
       const key = state.auth.openaiKey;
-      if (!key) throw new Error('Добавьте OpenAI API-ключ и нажмите «Сохранить ключи».');
+      if (!key) throw new Error('Добавьте OpenAI API-ключ и нажмите «Сохранить».');
       const root = state.auth.openaiBaseUrl || PROVIDERS.openai.baseUrl;
       const model = state.auth.openaiModel || PROVIDERS.openai.model;
       const quality = state.auth.quality || 'high';
@@ -722,7 +770,7 @@
     }
 
     const key = state.auth.spicyKey;
-    if (!key) throw new Error('Добавьте ключ SpicyAPI и нажмите «Сохранить ключи».');
+    if (!key) throw new Error('Добавьте ключ SpicyAPI и нажмите «Сохранить».');
     const root = state.auth.spicyBaseUrl || PROVIDERS.nano_banana_3.baseUrl;
     const model = prov === 'nano_banana_3' ? PROVIDERS.nano_banana_3.model : PROVIDERS.grok_imagine_2.model;
     const payload = { model, prompt, aspect_ratio: sizeToAspectRatio(size) };
@@ -745,8 +793,7 @@
   async function generateSlot(index) {
     const preset = currentPreset();
     const shot = preset.shots[index];
-    const descPart = state.charDesc.trim() ? ` Subject details: ${state.charDesc.trim()}.` : '';
-    const fullPrompt = `${shot.prompt}${descPart}`;
+    const fullPrompt = buildFullPrompt(preset, shot);
     state.slots[index] = { status: 'loading', image: null, error: null };
     renderResultsGrid();
     try {
@@ -970,7 +1017,7 @@
         messages: [{
           role: 'user',
           content: [
-            { type: 'text', text: 'Describe face, hair, clothing, and key visual traits concisely in English for consistency.' },
+            { type: 'text', text: 'Describe face structure, ethnicity, age range, hair color/style, body proportions, skin tone, and outfit concisely in English so an image editor can keep the exact same person.' },
             { type: 'image_url', image_url: { url: state.refDataUrl } }
           ]
         }]
@@ -1043,6 +1090,8 @@
     };
     reader.readAsDataURL(f);
   };
+  $('identityLockChk').onchange = () => { state.identityLock = $('identityLockChk').checked; persistAppState(); };
+  $('antiUncannyChk').onchange = () => { state.antiUncanny = $('antiUncannyChk').checked; persistAppState(); };
   $('charDescInput').oninput = () => { state.charDesc = $('charDescInput').value; persistAppState(); };
   $('describeCharBtn').onclick = () => describeCharacter().catch(e => alert(e.message));
   $('cropPinsBtn').onclick = () => cropPinsToSlots().catch(e => alert(e.message));
@@ -1063,6 +1112,8 @@
       version: APP_VERSION,
       activePresetId: state.activePresetId,
       charDesc: state.charDesc,
+      identityLock: state.identityLock,
+      antiUncanny: state.antiUncanny,
       pins: state.pins,
       library: state.library,
       characters: state.characters
@@ -1082,10 +1133,14 @@
         const d = JSON.parse(reader.result);
         if (d.activePresetId && PRESETS.some(p => p.id === d.activePresetId)) state.activePresetId = d.activePresetId;
         state.charDesc = d.charDesc || '';
+        if (typeof d.identityLock === 'boolean') state.identityLock = d.identityLock;
+        if (typeof d.antiUncanny === 'boolean') state.antiUncanny = d.antiUncanny;
         if (Array.isArray(d.pins) && d.pins.length === 6) state.pins = d.pins;
         if (Array.isArray(d.library)) state.library = d.library;
         if (Array.isArray(d.characters)) state.characters = d.characters;
         $('charDescInput').value = state.charDesc;
+        $('identityLockChk').checked = state.identityLock;
+        $('antiUncannyChk').checked = state.antiUncanny;
         renderPresets(); renderStudioMeta(); renderResultsGrid(); renderLibrary(); renderCharacters();
         await persistAppState();
         alert('Бэкап импортирован.');
@@ -1104,6 +1159,8 @@
     await loadAppState();
     syncAuthInputs();
     $('charDescInput').value = state.charDesc;
+    $('identityLockChk').checked = state.identityLock;
+    $('antiUncannyChk').checked = state.antiUncanny;
     renderPresets();
     renderStudioMeta();
     renderResultsGrid();
