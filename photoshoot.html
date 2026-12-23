@@ -20,6 +20,7 @@
       --radius: 14px;
     }
     * { box-sizing: border-box; }
+    select option { background: #131722; color: #eef2ff; }
     body {
       margin: 0;
       font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
@@ -169,7 +170,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.23-6</span>
+        <span class="badge" id="versionBadge">v2026.12.23-7</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -228,7 +229,7 @@
       </div>
       <input id="refFileInput" type="file" accept="image/*" class="hidden" />
       <div class="ref-preview" id="refPreview">
-        <span class="muted">Выберите фото персонажа или композиции</span>
+        <span class="muted">Перетащите фото сюда или нажмите «Загрузить фото»</span>
         <div class="pin-layer" id="pinLayer"></div>
       </div>
       <label class="toggle-box">
@@ -363,7 +364,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.23-6';
+  const APP_VERSION = 'v2026.12.23-7';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -371,8 +372,19 @@
 
   const IDENTITY_LOCK_PROMPT =
     'IDENTITY LOCK: Using the uploaded reference image directly, preserve the exact same person — identical facial structure, eyes, eyebrows, nose, lips, jawline, skin tone, hairline, hairstyle, body proportions, and outfit. Do not change ethnicity, age, or facial geometry.';
+  const ANTI_DUPLICATE_PROMPT =
+    'ANTI-DUPLICATE DIVERSITY: Create a genuinely distinct shot from the reference frame. Change camera distance, body pose, head angle, and facial expression so this frame is NOT a copy or crop of the input photo. Do NOT force screaming mouths or eyeglasses unless explicitly requested in the shot prompt.';
   const ANTI_UNCANNY_PROMPT =
     'PHOTOREALISM: Captured as a candid real photograph on a 35mm camera. Natural human skin texture with subtle pores, fine lines, tiny imperfections, natural skin sheen, and slight facial asymmetry. Realistic eyes with natural sclera and authentic catchlights. Flyaway hairs, natural fabric creases, organic film grain, unretouched look, zero plastic or airbrushed CGI skin, no uncanny valley.';
+
+  const SLOT_DIVERSITY_HINTS = [
+    'Framing anchor #1: wide/establishing shot with clear environment.',
+    'Framing anchor #2: dramatic angle distinct from #1 and from the source.',
+    'Framing anchor #3: medium or close-up with calm/controlled expression.',
+    'Framing anchor #4: dynamic movement or turned body posture.',
+    'Framing anchor #5: deep perspective or back/three-quarter view.',
+    'Framing anchor #6: atmospheric silhouette or rim-lit closing frame.'
+  ];
 
   const PROVIDERS = {
     openai: { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-image-2.6-sunburst', visionModel: 'gpt-4o-mini' },
@@ -416,11 +428,11 @@
       ]
     },
     { id: 'studio_glamour', name: 'Студийный гламур', description: 'Чистый глянцевый свет и портретная серия', shots: [
-      { title: '01. Портрет бабочка', prompt: 'Studio beauty portrait with butterfly lighting, natural texture, soft falloff.' },
-      { title: '02. Средний план', prompt: 'Medium studio portrait with soft key light and subtle rim light.' },
+      { title: '01. Портрет бабочка', prompt: 'Studio beauty portrait with butterfly lighting, natural texture, soft falloff, relaxed expression.' },
+      { title: '02. Средний план', prompt: 'Medium studio portrait with soft key light and subtle rim light, gentle head tilt.' },
       { title: '03. Профиль', prompt: 'Sculptural side-profile portrait in studio lighting.' },
-      { title: '04. Тёмный фон', prompt: 'Low-key dramatic studio portrait on charcoal backdrop.' },
-      { title: '05. Светлый ключ', prompt: 'High-key clean white studio portrait with authentic skin tone.' },
+      { title: '04. Тёмный фон', prompt: 'Low-key dramatic studio portrait on charcoal backdrop, composed gaze.' },
+      { title: '05. Светлый ключ', prompt: 'High-key clean white studio portrait with authentic skin tone and soft smile.' },
       { title: '06. В полный рост', prompt: 'Full-body studio fashion shot with balanced shadows and accurate proportions.' }
     ]},
     { id: 'editorial', name: 'Editorial', description: 'Журнальная съёмка с акцентом на композицию', shots: [
@@ -459,12 +471,12 @@
       { title: '06. Восторг', prompt: 'Bright joyful smile with natural eye crinkles, warm highlights.' }
     ]},
     { id: 'cinema_noir', name: 'Кино и нуар', description: 'Глубокие тени, плёночное зерно и драматургия', shots: [
-      { title: '01. Жалюзи', prompt: 'Film noir venetian blind shadow across face, heavy 35mm grain.' },
-      { title: '02. Мокрый асфальт', prompt: 'Night detective alley frame with wet street reflections.' },
-      { title: '03. Настольная лампа', prompt: 'Single desk-lamp chiaroscuro portrait with deep shadows.' },
-      { title: '04. Силуэт у окна', prompt: 'Moody backlit window silhouette in classic noir style.' },
-      { title: '05. Крупный план', prompt: 'High-contrast monochrome-leaning cinema close-up.' },
-      { title: '06. Дальний план', prompt: 'Wide lonely street cinema frame.' }
+      { title: '01. Жалюзи', prompt: 'Wide-to-medium noir frame: venetian blind light stripes across a dark room, person leaning against wall in quiet contemplation, no glasses, no screaming.' },
+      { title: '02. Мокрый асфальт', prompt: 'Night detective street scene with wet asphalt reflections, person walking away in three-quarter back view under neon glow, distinct from reference.' },
+      { title: '03. Настольная лампа', prompt: 'Seated chiaroscuro portrait lit by a single warm desk lamp, relaxed chin-on-hand pose, calm noir expression.' },
+      { title: '04. Силуэт у окна', prompt: 'Moody backlit window silhouette standing by rain-streaked glass, dramatic shadows.' },
+      { title: '05. Крупный план', prompt: 'Tight side-angle noir close-up with subtle film grain and composed eyes, neutral closed mouth.' },
+      { title: '06. Дальний план', prompt: 'Wide lonely cinema frame on an empty bridge or platform at night, small human figure in distance.' }
     ]},
     { id: 'lookbook', name: 'Lookbook', description: 'Подача образа, посадки и фактур одежды', shots: [
       { title: '01. Фронт', prompt: 'Clean lookbook front pose showing full silhouette and outfit.' },
@@ -489,6 +501,7 @@
     slots: Array.from({ length: 6 }, () => ({ status: 'idle', image: null, error: null, meta: null })),
     refDataUrl: null,
     charDesc: '',
+    autoCharDesc: null,
     identityLock: true,
     antiUncanny: true,
     pins: DEFAULT_PINS.map(p => ({ ...p })),
@@ -556,6 +569,7 @@
     return await idbSet('app_state', {
       activePresetId: state.activePresetId,
       charDesc: state.charDesc,
+      autoCharDesc: state.autoCharDesc,
       identityLock: state.identityLock,
       antiUncanny: state.antiUncanny,
       pins: state.pins,
@@ -572,6 +586,7 @@
     if (!snap) return;
     if (snap.activePresetId && PRESETS.some(p => p.id === snap.activePresetId)) state.activePresetId = snap.activePresetId;
     state.charDesc = snap.charDesc || '';
+    state.autoCharDesc = snap.autoCharDesc?.text === state.charDesc ? snap.autoCharDesc : null;
     if (typeof snap.identityLock === 'boolean') state.identityLock = snap.identityLock;
     if (typeof snap.antiUncanny === 'boolean') state.antiUncanny = snap.antiUncanny;
     if (Array.isArray(snap.pins) && snap.pins.length === 6) state.pins = snap.pins;
@@ -628,6 +643,7 @@
       btn.className = 'preset-item' + (preset.id === state.activePresetId ? ' active' : '');
       btn.innerHTML = `<div class="preset-head"><span>${preset.name}</span><span class="muted">6 кадров</span></div><div class="muted">${preset.description}</div>`;
       btn.onclick = () => {
+        if ($('generateSeriesBtn').disabled || state.slots.some(s => s.status === 'loading')) return;
         state.activePresetId = preset.id;
         state.slots = Array.from({ length: 6 }, () => ({ status: 'idle', image: null, error: null, meta: null }));
         renderPresets(); renderStudioMeta(); renderResultsGrid(); persistAppState();
@@ -883,7 +899,7 @@
     } else if (target.kind === 'reference') {
       state.refDataUrl = frame.image;
       const ch = findChar(frame.ch?.id || frame.item?.characterId || frame.meta?.characterId);
-      if (ch) { state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; }
+      if (ch) { state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; }
       renderRefPreview(); switchTab('studio');
     } else return;
     renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
@@ -937,6 +953,11 @@
       const body = document.createElement('div');
       body.className = 'slot-body';
       body.innerHTML = `<div class="slot-title">${shot.title}</div>`;
+      if (slot.status === 'loading') {
+        const progress = document.createElement('div'); progress.className = 'muted';
+        progress.textContent = slot.retryAttempt ? `Повторная попытка ${slot.retryAttempt}/3...` : 'Генерация...';
+        body.appendChild(progress);
+      }
       if (slot.error) {
         const error = document.createElement('div'); error.className = 'slot-err'; error.textContent = slot.error; body.appendChild(error);
       }
@@ -945,6 +966,7 @@
         slot.meta = { ...(slot.meta || { presetName: p.name, slotIndex: i + 1, slotTitle: shot.title, provider: state.auth.provider }), characterId: charId };
         const libItem = state.library.find(x => x.image === slot.image);
         if (libItem) attachItemToCharacter(libItem, charId);
+        await resolveCharacterDescription(p, charId);
         renderLibrary(); renderCharactersList(); renderCharEditor();
         await persistAppState();
       });
@@ -954,10 +976,12 @@
 
       const regenBtn = document.createElement('button');
       regenBtn.type = 'button'; regenBtn.textContent = 'Перегенерить';
+      regenBtn.disabled = slot.status === 'loading' || $('generateSeriesBtn').disabled;
       regenBtn.onclick = () => generateSlot(i);
 
       const impBtn = document.createElement('button');
       impBtn.type = 'button'; impBtn.textContent = 'Импорт';
+      impBtn.disabled = slot.status === 'loading' || $('generateSeriesBtn').disabled;
       impBtn.onclick = () => importToSlot(i);
 
       const dlBtn = document.createElement('button');
@@ -990,27 +1014,74 @@
   async function dataUrlToBlob(dataUrl) { return (await fetch(dataUrl)).blob(); }
   function sizeToAspectRatio(size) { return size === '1536x1024' ? '3:2' : size === '1024x1536' ? '2:3' : '1:1'; }
 
-  function buildFullPrompt(preset, shot, hasRef) {
+  async function resolveCharacterDescription(preset, charId) {
+    if (preset.isProduct) return state.autoCharDesc?.text === state.charDesc ? '' : state.charDesc;
+    const desc = cleanDesc(findChar(charId)?.desc);
+    const wasAuto = state.autoCharDesc?.text === state.charDesc;
+    if (!cleanDesc(state.charDesc) || wasAuto) {
+      if (state.charDesc !== desc || state.autoCharDesc?.id !== charId) {
+        state.charDesc = desc;
+        state.autoCharDesc = desc ? { id: charId, text: desc } : null;
+        $('charDescInput').value = desc;
+        await persistAppState();
+      }
+    }
+    return state.charDesc;
+  }
+
+  function buildFullPrompt(preset, shot, hasRef, index = preset.shots.indexOf(shot), description = state.charDesc) {
     const parts = [];
     if (!preset.isProduct && hasRef && state.identityLock) parts.push(IDENTITY_LOCK_PROMPT);
+    if (!preset.isProduct) {
+      parts.push(ANTI_DUPLICATE_PROMPT);
+      parts.push('Preserve identity-defining features. The explicit shot direction has priority over generic diversity hints; use the following anchor only insofar as it is compatible with the shot, including its requested framing and expression.');
+      if (SLOT_DIVERSITY_HINTS[index]) parts.push(SLOT_DIVERSITY_HINTS[index], 'Expression fallback (only if none is specified): ' + ["a natural neutral or relaxed expression","a focused, intent expression","a calm, controlled expression","an engaged expression matching the movement","a thoughtful, observant expression","a subtle relaxed closing expression"][index] + '.');
+    }
     parts.push(shot.prompt);
-    const desc = cleanDesc(state.charDesc);
+    const desc = cleanDesc(description);
     if (desc) parts.push(`Subject details: ${desc}.`);
     if (!preset.isProduct && state.antiUncanny) parts.push(ANTI_UNCANNY_PROMPT);
     return parts.join(' ');
   }
 
-  async function generateImage(prompt, referenceDataUrl) {
-    pullAuthInputs();
-    const prov = state.auth.provider;
-    const size = state.auth.size || '1024x1024';
+  function httpError(message, status) {
+    const error = new Error(message); error.httpStatus = status; return error;
+  }
+
+  async function imageFetch(url, options) {
+    try { return await fetch(url, options); }
+    catch (err) {
+      if (err?.name === 'TypeError' || err?.name === 'NetworkError' || /failed to fetch|network error|load failed/i.test(err?.message || '')) {
+        const network = new Error(err?.message || 'Network error'); network.retryableNetwork = true; throw network;
+      }
+      throw err;
+    }
+  }
+
+  const waitMs = ms => new Promise(resolve => setTimeout(resolve, ms));
+  async function generateImageWithRetry(prompt, ref, auth, onRetry) {
+    const delays = [800, 1800];
+    for (let attempt = 0; ; attempt++) {
+      try { return await generateImage(prompt, ref, auth); }
+      catch (err) {
+        const retryable = err?.retryableNetwork || (err?.httpStatus >= 500 && err?.httpStatus <= 599);
+        if (!retryable || attempt >= delays.length) throw err;
+        if (onRetry) onRetry(attempt + 2);
+        await waitMs(delays[attempt]);
+      }
+    }
+  }
+
+  async function generateImage(prompt, referenceDataUrl, auth) {
+    const prov = auth.provider;
+    const size = auth.size || '1024x1024';
 
     if (prov === 'openai') {
-      const key = state.auth.openaiKey;
+      const key = auth.openaiKey;
       if (!key) throw new Error('Добавьте OpenAI API-ключ и нажмите «Сохранить».');
-      const root = state.auth.openaiBaseUrl || PROVIDERS.openai.baseUrl;
-      const model = state.auth.openaiModel || PROVIDERS.openai.model;
-      const quality = state.auth.quality || 'high';
+      const root = auth.openaiBaseUrl || PROVIDERS.openai.baseUrl;
+      const model = auth.openaiModel || PROVIDERS.openai.model;
+      const quality = auth.quality || 'high';
       let res;
       if (referenceDataUrl) {
         const blob = await dataUrlToBlob(referenceDataUrl);
@@ -1018,36 +1089,36 @@
         const form = new FormData();
         form.append('model', model); form.append('quality', quality); form.append('size', size);
         form.append('prompt', prompt); form.append('image', blob, `reference.${ext}`);
-        res = await fetch(`${root}/images/edits`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form });
+        res = await imageFetch(`${root}/images/edits`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form });
       } else {
-        res = await fetch(`${root}/images/generations`, {
+        res = await imageFetch(`${root}/images/generations`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ model, quality, size, prompt })
         });
       }
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error?.message || `OpenAI HTTP ${res.status}`);
+      if (!res.ok) throw httpError(data?.error?.message || `OpenAI HTTP ${res.status}`, res.status);
       const item = data?.data?.[0];
       if (item?.b64_json) return `data:image/png;base64,${item.b64_json}`;
       if (item?.url) return item.url;
       throw new Error('Пустой ответ от OpenAI');
     }
 
-    const key = state.auth.spicyKey;
+    const key = auth.spicyKey;
     if (!key) throw new Error('Добавьте ключ SpicyAPI и нажмите «Сохранить».');
-    const root = state.auth.spicyBaseUrl || PROVIDERS.nano_banana_3.baseUrl;
+    const root = auth.spicyBaseUrl || PROVIDERS.nano_banana_3.baseUrl;
     const model = prov === 'nano_banana_3' ? PROVIDERS.nano_banana_3.model : PROVIDERS.grok_imagine_2.model;
     const payload = { model, prompt, aspect_ratio: sizeToAspectRatio(size) };
     if (prov === 'nano_banana_3') payload.resolution = '2K';
     if (referenceDataUrl) payload.image = referenceDataUrl;
-    const res = await fetch(`${root}/images/edits`, {
+    const res = await imageFetch(`${root}/images/edits`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data?.error?.message || data?.message || `SpicyAPI HTTP ${res.status}`);
+    if (!res.ok) throw httpError(data?.error?.message || data?.message || `SpicyAPI HTTP ${res.status}`, res.status);
     const item = data?.data?.[0] || data;
     if (item?.b64_json) return `data:image/png;base64,${item.b64_json}`;
     if (item?.url) return item.url;
@@ -1057,19 +1128,28 @@
   async function generateSlot(index) {
     const preset = currentPreset();
     const shot = preset.shots[index];
+    if (!shot || state.slots[index]?.status === 'loading') return;
     const previousImage = state.slots[index]?.image || null;
-    const refSource = state.refDataUrl || previousImage;
-    const fullPrompt = buildFullPrompt(preset, shot, Boolean(refSource));
     const prevMeta = state.slots[index]?.meta || {};
-    state.slots[index] = { status: 'loading', image: null, error: null, meta: prevMeta };
+    const charId = findChar(prevMeta.characterId)?.id || findChar(state.activeCharId)?.id || '';
+    const character = !preset.isProduct ? findChar(charId) : null;
+    const refSource = state.refDataUrl || previousImage || character?.image || character?.sections?.refs?.[0]?.image || null;
+    state.slots[index] = { status: 'loading', image: previousImage, error: null, meta: prevMeta };
     renderResultsGrid();
     try {
-      const imgUrl = await generateImage(fullPrompt, refSource);
+      pullAuthInputs();
+      const auth = { ...state.auth };
+      const desc = await resolveCharacterDescription(preset, charId);
+      const fullPrompt = buildFullPrompt(preset, shot, Boolean(refSource), index, desc);
+      const imgUrl = await generateImageWithRetry(fullPrompt, refSource, auth, attempt => {
+        state.slots[index].retryAttempt = attempt;
+        renderResultsGrid();
+      });
       const meta = {
         presetId: preset.id, presetName: preset.name,
         slotIndex: index + 1, slotTitle: shot.title,
-        provider: state.auth.provider, createdAt: new Date().toISOString(),
-        prompt: fullPrompt, favorite: Boolean(prevMeta.favorite), characterId: prevMeta.characterId || state.activeCharId || ''
+        provider: auth.provider, createdAt: new Date().toISOString(),
+        prompt: fullPrompt, favorite: Boolean(prevMeta.favorite), characterId: charId
       };
       state.slots[index] = { status: 'done', image: imgUrl, error: null, meta };
       const item = { id: `${Date.now()}_${index}`, image: imgUrl, ...meta };
@@ -1086,9 +1166,15 @@
 
   async function generateSeries() {
     const btn = $('generateSeriesBtn');
+    if (btn.disabled || state.slots.some(s => s.status === 'loading')) return;
     btn.disabled = true;
-    for (let i = 0; i < 6; i++) { btn.textContent = `Генерация ${i + 1}/6...`; await generateSlot(i); }
-    btn.disabled = false; btn.textContent = 'Создать серию (6 кадров)';
+    try {
+      for (let i = 0; i < 6; i++) {
+        btn.textContent = `Генерация ${i + 1}/6...`;
+        await generateSlot(i);
+        if (i < 5) await waitMs(500);
+      }
+    } finally { btn.disabled = false; btn.textContent = 'Создать серию (6 кадров)'; renderResultsGrid(); }
   }
 
   function importToSlot(index) {
@@ -1233,7 +1319,7 @@
       el.className = 'char-list-item' + (ch.id === state.activeCharId ? ' active' : '');
       const total = Object.values(ch.sections).reduce((s, a) => s + a.length, 0);
       el.innerHTML = `<img src="${escapeHtml(ch.image || EMPTY_AVATAR)}" alt="${escapeHtml(ch.name)}"/><div style="min-width:0;flex:1;"><div style="font-weight:700;font-size:13px;">${escapeHtml(ch.name)}</div><div class="muted">Фото в разделах: ${total}</div></div>`;
-      el.onclick = () => { state.activeCharId = ch.id; renderCharactersList(); renderCharEditor(); };
+      el.onclick = async () => { state.activeCharId = ch.id; await resolveCharacterDescription(currentPreset(), ch.id); renderCharactersList(); renderCharEditor(); await persistAppState(); };
       // Drop onto a named character, using the currently selected section.
       bindDropZone(el, {kind:'character',charId:ch.id,get section(){return state.activeCharSection;}});
       list.appendChild(el);
@@ -1265,7 +1351,7 @@
       card.innerHTML = `<div class="slot-media"><img src="${escapeHtml(ph.image)}" alt="${escapeHtml(ph.hint || '')}"/></div><div class="slot-body"><div class="muted">${escapeHtml(ph.hint || 'без пометки')}</div><div class="slot-actions"><button type="button">В референс</button><button type="button">Удалить</button></div></div>`;
       card.querySelector('img').onclick = () => openLightbox(`${ch.name} — ${ph.hint || ''}`, ph.image);
       const [useBtn, delBtn] = card.querySelectorAll('button');
-      useBtn.onclick = () => { state.refDataUrl = ph.image; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; renderRefPreview(); switchTab('studio'); };
+      useBtn.onclick = () => { state.refDataUrl = ph.image; state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; renderRefPreview(); switchTab('studio'); };
       delBtn.onclick = async () => { photos.splice(idx, 1); renderCharEditor(); renderCharactersList(); await persistAppState(); };
       const address = {kind:'character',charId:ch.id,section:state.activeCharSection};
       bindCardDrag(card,{...address,id:ph.id},{...address,beforeId:ph.id});
@@ -1325,6 +1411,25 @@
     bindDropZone(b,{kind:'tab',tab:b.dataset.tab},true);
   });
   bindDropZone($('refPreview'),{kind:'reference'});
+  $('refPreview').addEventListener('dragover', e => {
+    if (!draggedFrame && Array.from(e.dataTransfer?.types || []).includes('Files')) {
+      e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; $('refPreview').classList.add('drag-over');
+    }
+  });
+  $('refPreview').addEventListener('drop', async e => {
+    if (draggedFrame || !e.dataTransfer?.files?.length) return;
+    e.preventDefault(); e.stopPropagation(); $('refPreview').classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (!f.type.startsWith('image/')) return alert('Выберите файл изображения.');
+    if ($('generateSeriesBtn').disabled || state.slots.some(s => s.status === 'loading')) return alert('Дождитесь окончания генерации.');
+    try {
+      state.refDataUrl = await new Promise((resolve,reject) => {
+        const reader = new FileReader(); reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Не удалось прочитать фото.')); reader.readAsDataURL(f);
+      });
+      renderRefPreview(); await persistAppState();
+    } catch (e) { alert(e.message); }
+  });
   bindDropZone($('libraryGrid'),{kind:'library'});
   // The target character is resolved at drop time, not when the app first loads.
   document.querySelectorAll('#charSectionPills .chip').forEach(b =>
@@ -1352,11 +1457,11 @@
   };
   $('describeCharBtn').onclick = async () => {
     if (!state.refDataUrl) return alert('Сначала загрузите фото персонажа.');
-    try { const txt = await runVisionDescription(state.refDataUrl, $('describeCharBtn')); if (txt) { state.charDesc = txt; $('charDescInput').value = txt; await persistAppState(); } } catch (e) { alert(e.message); }
+    try { const txt = await runVisionDescription(state.refDataUrl, $('describeCharBtn')); if (txt) { state.autoCharDesc = null; state.charDesc = txt; $('charDescInput').value = txt; await persistAppState(); } } catch (e) { alert(e.message); }
   };
   $('identityLockChk').onchange = () => { state.identityLock = $('identityLockChk').checked; persistAppState(); };
   $('antiUncannyChk').onchange = () => { state.antiUncanny = $('antiUncannyChk').checked; persistAppState(); };
-  $('charDescInput').oninput = () => { state.charDesc = $('charDescInput').value; persistAppState(); };
+  $('charDescInput').oninput = () => { state.autoCharDesc = null; state.charDesc = $('charDescInput').value; persistAppState(); };
   $('cropPinsBtn').onclick = () => cropPinsToSlots().catch(e => alert(e.message));
   $('resetPinsBtn').onclick = () => { state.pins = DEFAULT_PINS.map(p => ({ ...p })); renderRefPreview(); persistAppState(); };
   $('generateSeriesBtn').onclick = generateSeries;
@@ -1417,7 +1522,7 @@
   $('useCharInStudioBtn').onclick = () => {
     const ch = findChar(state.activeCharId); if (!ch) return;
     state.refDataUrl = ch.image || ch.sections.refs[0]?.image || null;
-    state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc;
+    state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc;
     renderRefPreview(); switchTab('studio');
   };
   document.querySelectorAll('#charSectionPills .chip').forEach(b => b.onclick = () => { state.activeCharSection = b.dataset.csec; renderCharEditor(); });
@@ -1435,7 +1540,7 @@
   };
 
   $('exportJsonBtn').onclick = () => {
-    const blob = new Blob([JSON.stringify({ version: APP_VERSION, activePresetId: state.activePresetId, charDesc: state.charDesc, pins: state.pins, slots: state.slots, refDataUrl: state.refDataUrl, activeCharId: state.activeCharId, activeCharSection: state.activeCharSection, library: state.library, characters: state.characters }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: APP_VERSION, activePresetId: state.activePresetId, charDesc: state.charDesc, autoCharDesc: state.autoCharDesc, pins: state.pins, slots: state.slots, refDataUrl: state.refDataUrl, activeCharId: state.activeCharId, activeCharSection: state.activeCharSection, library: state.library, characters: state.characters }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); downloadDataUrl(url, `photoshoot_backup_${Date.now()}.json`); setTimeout(() => URL.revokeObjectURL(url), 3000);
   };
   $('importJsonBtn').onclick = () => $('importJsonInput').click();
@@ -1447,6 +1552,7 @@
         const d = JSON.parse(rd.result);
         if (d.activePresetId && PRESETS.some(p => p.id === d.activePresetId)) state.activePresetId = d.activePresetId;
         state.charDesc = d.charDesc || '';
+        state.autoCharDesc = d.autoCharDesc?.text === state.charDesc ? d.autoCharDesc : null;
         if (Array.isArray(d.pins) && d.pins.length === 6) state.pins = d.pins;
         if (Array.isArray(d.library)) state.library = d.library;
         if (Array.isArray(d.characters)) state.characters = d.characters.map(normalizeCharacter);
@@ -1467,6 +1573,7 @@
 
   (async function init() {
     await loadAuth(); await loadAppState(); syncAuthInputs();
+    if (state.activeCharId) await resolveCharacterDescription(currentPreset(), state.activeCharId);
     $('charDescInput').value = state.charDesc; $('identityLockChk').checked = state.identityLock; $('antiUncannyChk').checked = state.antiUncanny;
     renderPresets(); renderStudioMeta(); renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
     checkUpdates(true);
