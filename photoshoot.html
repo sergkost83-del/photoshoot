@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Фотошут — AI Фотостудия</title>
+  <style>
+    :root {
+      --bg: #0b0d13;
+      --panel: #131722;
+      --panel-2: #191f2e;
+      --border: #2a3247;
+      --text: #eef2ff;
+      --muted: #9aa6c4;
+      --accent: #7c3aed;
+      --accent-2: #a855f7;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .app { max-width: 1480px; margin: 0 auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+    .topbar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .topbar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+    .badge {
+      font-size: 11px; padding: 3px 8px; border-radius: 999px;
+      background: rgba(124, 58, 237, .2); border: 1px solid rgba(168, 85, 247, .45); color: #e9d5ff;
+    }
+    .status-dot { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ok); }
+    .status-dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+    .tabs, .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select, input, textarea {
+      font: inherit; color: var(--text); background: var(--panel-2);
+      border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px;
+    }
+    button { cursor: pointer; transition: .15s ease; }
+    button:hover { border-color: var(--accent-2); }
+    button.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: none; font-weight: 600; }
+    button.active { background: var(--accent); border-color: var(--accent-2); }
+    button.ok-btn { background: rgba(16, 185, 129, .18); border-color: rgba(16, 185, 129, .5); color: #a7f3d0; }
+    .auth-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+      align-items: center;
+    }
+    .key-wrap { display: flex; gap: 6px; }
+    .key-wrap input { flex: 1; min-width: 0; }
+    .layout { display: grid; grid-template-columns: 360px 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 1040px) { .layout { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .card h3 { margin: 0; font-size: 15px; }
+    .muted { color: var(--muted); font-size: 12px; line-height: 1.45; }
+    .presets { display: grid; grid-template-columns: 1fr; gap: 7px; max-height: 360px; overflow: auto; }
+    .preset-item {
+      text-align: left; padding: 10px 12px; border-radius: 11px;
+      background: var(--panel-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px;
+    }
+    .preset-item.active { border-color: var(--accent-2); background: rgba(124, 58, 237, .18); }
+    .preset-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 13px; }
+    .ref-preview {
+      width: 100%; aspect-ratio: 4/3; border-radius: 12px; border: 1px dashed var(--border);
+      background: #0d1018; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative;
+    }
+    .ref-preview img { width: 100%; height: 100%; object-fit: contain; }
+    .pin-layer { position: absolute; inset: 0; pointer-events: none; }
+    .pin-dot {
+      position: absolute; transform: translate(-50%, -50%);
+      width: 24px; height: 24px; border-radius: 50%; background: var(--accent-2); color: #fff;
+      font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+      border: 2px solid #fff;
+    }
+    .grid-3x2 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 900px) { .grid-3x2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .grid-3x2 { grid-template-columns: 1fr; } }
+    .slot {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 13px;
+      overflow: hidden; display: flex; flex-direction: column; min-height: 290px;
+    }
+    .slot-media {
+      aspect-ratio: 1/1; background: #0c0f17; display: flex; align-items: center; justify-content: center;
+      padding: 12px; text-align: center; position: relative;
+    }
+    .slot-media img { width: 100%; height: 100%; object-fit: cover; cursor: pointer; }
+    .slot-index {
+      position: absolute; top: 8px; left: 8px; background: rgba(11, 13, 19, .82);
+      border: 1px solid var(--border); border-radius: 8px; padding: 2px 7px; font-size: 11px; font-weight: 700;
+    }
+    .slot-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: space-between; }
+    .slot-title { font-weight: 700; font-size: 13px; }
+    .slot-err { color: #fca5a5; font-size: 12px; line-height: 1.4; white-space: pre-wrap; }
+    .slot-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .slot-actions button { padding: 5px 8px; font-size: 12px; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, .78);
+      display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box { max-width: 920px; width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .modal-box img { max-height: 75vh; object-fit: contain; width: 100%; border-radius: 10px; background: #090b10; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">
+        <span>Фотошут</span>
+        <span class="badge" id="versionBadge">v2026.12.23-1</span>
+        <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
+      </div>
+      <div class="tabs">
+        <button class="active" data-tab="studio">Студия</button>
+        <button data-tab="library">Библиотека (<span id="libCount">0</span>)</button>
+        <button data-tab="characters">Персонажи (<span id="charCount">0</span>)</button>
+      </div>
+      <div class="actions">
+        <button id="checkUpdateBtn" type="button">Обновить</button>
+        <button id="exportJsonBtn" type="button">Экспорт .json</button>
+        <button id="importJsonBtn" type="button">Импорт .json</button>
+        <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+      </div>
+    </div>
+
+    <div class="auth-grid">
+      <select id="providerSelect">
+        <option value="openai">OpenAI (gpt-image-2.6-sunburst)</option>
+        <option value="nano_banana_3">SpicyAPI · Nano Banana 3 (2K)</option>
+        <option value="grok_imagine_2">SpicyAPI · Grok Imagine 2.0</option>
+      </select>
+
+      <div class="key-wrap">
+        <input id="activeKeyInput" type="password" placeholder="API-ключ активного провайдера" autocomplete="off" />
+        <button id="toggleKeyBtn" type="button">Показать</button>
+      </div>
+
+      <input id="baseUrlInput" type="text" placeholder="Base URL" />
+
+      <select id="openaiModelSelect">
+        <option value="gpt-image-2.6-sunburst">gpt-image-2.6-sunburst</option>
+        <option value="gpt-image-2.6-flare">gpt-image-2.6-flare</option>
+        <option value="gpt-image-1">gpt-image-1</option>
+      </select>
+
+      <select id="qualitySelect">
+        <option value="high" selected>high</option>
+        <option value="medium">medium</option>
+        <option value="low">low</option>
+      </select>
+
+      <select id="sizeSelect">
+        <option value="1024x1024" selected>1024×1024 (1:1)</option>
+        <option value="1536x1024">1536×1024 (3:2)</option>
+        <option value="1024x1536">1024×1536 (2:3)</option>
+      </select>
+
+      <button id="saveAuthBtn" class="primary" type="button">Сохранить ключи</button>
+      <button id="testAuthBtn" type="button">Тест ключа</button>
+    </div>
+    <div class="muted" id="authHint">Ключи OpenAI и SpicyAPI хранятся раздельно в IndexedDB, localStorage и window.name.</div>
+  </header>
+
+  <main id="tab-studio" class="layout">
+    <aside class="card">
+      <h3>Пресеты (11)</h3>
+      <div class="presets" id="presetsList"></div>
+
+      <h3>Референс / Исходник</h3>
+      <div class="row-2">
+        <button id="uploadRefBtn" type="button">Загрузить фото</button>
+        <button id="describeCharBtn" type="button">Автоописание</button>
+      </div>
+      <input id="refFileInput" type="file" accept="image/*" class="hidden" />
+
+      <div class="ref-preview" id="refPreview">
+        <span class="muted">Выберите фото персонажа или композиции</span>
+        <div class="pin-layer" id="pinLayer"></div>
+      </div>
+
+      <label class="muted">Описание персонажа / объекта</label>
+      <textarea id="charDescInput" rows="3" placeholder="Внешность, одежда, детали..."></textarea>
+
+      <div id="calibrationBox" class="card hidden" style="padding:10px;background:#0f131d;">
+        <div class="muted"><b>Калибровка пинов 1–6 (кроп через Canvas)</b></div>
+        <div class="row-2">
+          <button id="cropPinsBtn" type="button">Кропнуть 1–6</button>
+          <button id="resetPinsBtn" type="button">Сброс пинов</button>
+        </div>
+      </div>
+
+      <button id="generateSeriesBtn" class="primary" type="button">Создать серию (6 кадров)</button>
+    </aside>
+
+    <section class="card">
+      <div class="topbar-row">
+        <div>
+          <h3 id="activePresetTitle">Пресет</h3>
+          <div class="muted" id="activePresetDesc"></div>
+        </div>
+        <div class="actions">
+          <button id="downloadZipBtn" class="ok-btn" type="button">Скачать всё (ZIP)</button>
+        </div>
+      </div>
+      <div class="grid-3x2" id="resultsGrid"></div>
+    </section>
+  </main>
+
+  <section id="tab-library" class="card hidden">
+    <div class="topbar-row">
+      <h3>Библиотека кадров</h3>
+      <button id="clearLibBtn" type="button">Очистить библиотеку</button>
+    </div>
+    <div class="library-grid" id="libraryGrid"></div>
+  </section>
+
+  <section id="tab-characters" class="card hidden">
+    <div class="topbar-row">
+      <h3>Персонажи</h3>
+      <button id="saveCurrentCharBtn" class="primary" type="button">Сохранить текущий референс как персонажа</button>
+    </div>
+    <div class="library-grid" id="charactersGrid"></div>
+  </section>
+</div>
+
+<div class="modal-backdrop" id="lightboxModal">
+  <div class="modal-box">
+    <div class="topbar-row">
+      <strong id="lightboxTitle">Просмотр</strong>
+      <button id="closeLightboxBtn" type="button">Закрыть</button>
+    </div>
+    <img id="lightboxImg" alt="" />
+  </div>
+</div>
+
+<script>
+(() => {
+  const APP_VERSION = 'v2026.12.23-1';
+  const GITHUB_REPO = 'sergkost83-del/photoshoot';
+  const DB_NAME = 'PhotoshootStudioDB_v1';
+  const STORE_NAME = 'kv';
+
+  const PROVIDERS = {
+    openai: { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-image-2.6-sunburst', visionModel: 'gpt-4o-mini' },
+    nano_banana_3: { label: 'SpicyAPI · Nano Banana 3', baseUrl: 'https://spicyapi.ai/api/v1', model: 'google/nano-banana-3/edit', resolution: '2K' },
+    grok_imagine_2: { label: 'SpicyAPI · Grok Imagine 2.0', baseUrl: 'https://spicyapi.ai/api/v1', model: 'xai/grok-imagine-image-2.0/edit' }
+  };
+
+  const DEFAULT_PINS = [
+    { x: 20, y: 25 }, { x: 50, y: 25 }, { x: 80, y: 25 },
+    { x: 20, y: 75 }, { x: 50, y: 75 }, { x: 80, y: 75 }
+  ];
+
+  const PRESETS = [
+    {
+      id: 'mad_action',
+      name: 'Экшн',
+      description: '6 динамичных кинокадров без рыбьего глаза: дверь, крик, удар, низкая стойка, бег и колесо',
+      shots: [
+        { title: '01. Приоткрытая дверь', prompt: 'Cinematic movie still photographed from inside a room looking toward a partially open doorway. Natural beam of side light illuminates the character standing in the doorway with one hand resting on the doorframe, focused dramatic expression, natural shadows, 35mm lens, keeping the same character appearance, hair, and outfit from the reference.' },
+        { title: '02. Крик в упор', prompt: 'Dramatic close-up movie portrait captured with a 35mm-50mm rectilinear lens (no fisheye distortion). The character is shouting an emotional line in an intense action-drama scene, dynamic facial expression, dramatic side and rim lighting, crisp film texture, keeping the same character appearance, hair, and outfit from the reference.' },
+        { title: '03. Персонаж бьёт', prompt: 'Dynamic action movie still showing a martial arts or boxing-style punch thrown toward the frame, rotated shoulders and torso, slight natural motion blur on the moving hand while the face and clothing stay sharp and clear, dramatic studio-grade film lighting, keeping the same character appearance, hair, and outfit from the reference.' },
+        { title: '04. На карачках', prompt: 'Low floor-level action movie frame of the character crouched low in a four-point athletic starting stance (hands and knees supporting weight on the ground), head lifted looking forward toward the camera, ready to spring into motion, natural fabric folds and dramatic lighting, keeping the same character appearance, hair, and outfit from the reference.' },
+        { title: '05. Бег на камеру', prompt: '24mm dynamic tracking action-movie shot of the character sprinting rapidly straight toward the camera, energetic stride and arm swing, directional motion blur on the background and edges while the face remains sharp and recognizable, keeping the same character appearance, hair, and outfit from the reference.' },
+        { title: '06. Кадр с колеса', prompt: 'Ultra-low wheel-level cinematic perspective positioned right next to a fast-spinning vehicle wheel kicking up light dust or road spray, with the character framed dynamically in the background to anchor scale and tension, gritty film color grading, keeping the same character appearance, hair, and outfit from the reference.' }
+      ]
+    },
+    {
+      id: 'balloon_fountain',
+      name: 'Состав фонтана шаров',
+      description: 'Разбор композиции из шаров на 6 карточек для каталога',
+      calibration: true,
+      shots: [
+        { title: '01. Общий вид фонтана', prompt: 'Clean e-commerce product photo of the full balloon bouquet from the reference on a neutral light studio background, crisp lighting, no text.' },
+        { title: '02. Верхний акцент', prompt: 'Close-up product shot focusing on the top hero balloons from the reference, glossy highlights, studio lighting.' },
+        { title: '03. Средний ярус', prompt: 'Product detail shot of the middle latex and foil balloons from the reference, accurate colors.' },
+        { title: '04. Основание и грузик', prompt: 'Product shot of the base, ribbons, and weight of the balloon arrangement from the reference.' },
+        { title: '05. Ракурс 3/4', prompt: 'Three-quarter studio angle of the balloon bouquet from the reference, clean soft shadow.' },
+        { title: '06. Детали фактуры', prompt: 'Macro studio shot of balloon sheen, confetti, and ribbon finish from the reference.' }
+      ]
+    },
+    {
+      id: 'product_shoot',
+      name: 'Предметная съёмка',
+      description: 'Каталожные ракурсы с пинами и калибровкой',
+      calibration: true,
+      shots: [
+        { title: '01. Hero packshot', prompt: 'Clean commercial packshot of the object from the reference centered on a seamless light backdrop.' },
+        { title: '02. Деталь #1', prompt: 'Macro product detail shot of the primary feature from the reference.' },
+        { title: '03. Деталь #2', prompt: 'Close-up studio crop of materials and edges from the reference.' },
+        { title: '04. Боковой профиль', prompt: 'Side profile studio shot showing depth and silhouette from the reference.' },
+        { title: '05. В окружении', prompt: 'Editorial tabletop placement of the item from the reference with soft natural light.' },
+        { title: '06. Плоская раскладка', prompt: 'Top-down flat-lay composition featuring the item from the reference.' }
+      ]
+    },
+    {
+      id: 'studio_glamour',
+      name: 'Студийный гламур',
+      description: 'Чистый глянцевый свет и портретная серия',
+      shots: [
+        { title: '01. Портрет бабочка', prompt: 'Studio beauty portrait with butterfly lighting, keeping identity, hair, and outfit consistent.' },
+        { title: '02. Средний план', prompt: 'Medium studio portrait with soft key light and subtle rim light, consistent character.' },
+        { title: '03. Профиль', prompt: 'Sculptural side-profile portrait in studio lighting, consistent character.' },
+        { title: '04. Тёмный фон', prompt: 'Low-key dramatic studio portrait on charcoal backdrop, consistent character.' },
+        { title: '05. Светлый ключ', prompt: 'High-key clean white studio portrait, crisp detail, consistent character.' },
+        { title: '06. В полный рост', prompt: 'Full-body studio fashion shot with balanced shadows, consistent character.' }
+      ]
+    },
+    {
+      id: 'editorial',
+      name: 'Editorial',
+      description: 'Журнальная съёмка с акцентом на композицию',
+      shots: [
+        { title: '01. Обложка', prompt: 'Magazine editorial portrait with balanced negative space, consistent character.' },
+        { title: '02. Архитектура', prompt: 'Editorial portrait framed by clean architectural lines, consistent character.' },
+        { title: '03. Движение ткани', prompt: 'Editorial shot capturing natural movement of clothing, consistent character.' },
+        { title: '04. Контрастный свет', prompt: 'Hard sunlight editorial portrait with crisp shadows, consistent character.' },
+        { title: '05. Крупный взгляд', prompt: 'Tight editorial close-up with natural skin texture, consistent character.' },
+        { title: '06. Финал серии', prompt: 'Wide editorial frame telling a quiet visual story, consistent character.' }
+      ]
+    },
+    {
+      id: 'lifestyle',
+      name: 'Лайфстайл',
+      description: 'Живые повседневные сцены без постановки',
+      shots: [
+        { title: '01. Утренний свет', prompt: 'Natural morning window light lifestyle portrait, consistent character.' },
+        { title: '02. Кофейня', prompt: 'Candid cafe table moment with natural depth of field, consistent character.' },
+        { title: '03. Прогулка', prompt: 'Street-level candid walk in soft daylight, consistent character.' },
+        { title: '04. Дома', prompt: 'Cozy interior lifestyle frame with warm lamps, consistent character.' },
+        { title: '05. За окном', prompt: 'Reflective window-side lifestyle shot, consistent character.' },
+        { title: '06. Закат', prompt: 'Golden hour lifestyle portrait with warm flare, consistent character.' }
+      ]
+    },
+    {
+      id: 'extreme_6',
+      name: '6 экстремальных кадров',
+      description: 'Высокий контраст, скорость и нестандартные углы',
+      shots: [
+        { title: '01. Прыжок', prompt: 'Mid-air athletic jump frozen with fast shutter, consistent character.' },
+        { title: '02. Взгляд снизу', prompt: 'Dramatic low-angle upward shot against sky/ceiling, consistent character.' },
+        { title: '03. Дождь и блики', prompt: 'Night rain street scene with neon reflections, consistent character.' },
+        { title: '04. Скоростной трекинг', prompt: 'Panning motion-blur shot following fast movement, consistent character.' },
+        { title: '05. Узкий коридор', prompt: 'Symmetrical perspective corridor shot with tension, consistent character.' },
+        { title: '06. Силуэт в дымке', prompt: 'Atmospheric backlit silhouette with volumetric haze, consistent character.' }
+      ]
+    },
+    {
+      id: 'emotions_pm',
+      name: 'Эмоции +/−',
+      description: 'Контрастная палитра состояний лица',
+      shots: [
+        { title: '01. Спокойствие', prompt: 'Calm serene expression, soft diffused lighting, consistent character.' },
+        { title: '02. Удивление', prompt: 'Genuine surprised expression, crisp focus, consistent character.' },
+        { title: '03. Ирония', prompt: 'Slight knowing smirk, editorial lighting, consistent character.' },
+        { title: '04. Сосредоточенность', prompt: 'Deep focused gaze, minimal background, consistent character.' },
+        { title: '05. Усталость', prompt: 'Subtle weary expression after long day, natural light, consistent character.' },
+        { title: '06. Восторг', prompt: 'Bright joyful smile, warm studio highlights, consistent character.' }
+      ]
+    },
+    {
+      id: 'cinema_noir',
+      name: 'Кино и нуар',
+      description: 'Глубокие тени, плёночное зерно и драматургия',
+      shots: [
+        { title: '01. Жалюзи', prompt: 'Film noir venetian blind shadow across face, 35mm grain, consistent character.' },
+        { title: '02. Мокрый асфальт', prompt: 'Night detective alley frame with reflections, consistent character.' },
+        { title: '03. Настольная лампа', prompt: 'Single desk-lamp chiaroscuro portrait, consistent character.' },
+        { title: '04. Силуэт у окна', prompt: 'Moody backlit window silhouette in noir style, consistent character.' },
+        { title: '05. Крупный план', prompt: 'High-contrast monochrome-leaning cinema close-up, consistent character.' },
+        { title: '06. Дальний план', prompt: 'Wide lonely street cinema frame, consistent character.' }
+      ]
+    },
+    {
+      id: 'lookbook',
+      name: 'Lookbook',
+      description: 'Подача образа, посадки и фактур одежды',
+      shots: [
+        { title: '01. Фронт', prompt: 'Clean lookbook front pose showing full silhouette and outfit, consistent character.' },
+        { title: '02. Оборот', prompt: 'Back three-quarter lookbook pose showing cut and back details, consistent character.' },
+        { title: '03. Ворот и плечи', prompt: 'Upper-body lookbook detail shot of collar and fabric weave, consistent character.' },
+        { title: '04. Руки и аксессуары', prompt: 'Close-up of sleeves, cuffs, and styling details, consistent character.' },
+        { title: '05. Шаг', prompt: 'Walking lookbook frame showing natural drape, consistent character.' },
+        { title: '06. Сидя', prompt: 'Seated lookbook pose with clean studio framing, consistent character.' }
+      ]
+    },
+    {
+      id: 'macro_story',
+      name: 'Макро и детали',
+      description: 'Фокус на текстурах, стекле, металле и свете',
+      shots: [
+        { title: '01. Глаза и свет', prompt: 'Tight macro eye-level framing with crisp catchlights, consistent character.' },
+        { title: '02. Ткань', prompt: 'Extreme close-up of textile weave and stitching, consistent character.' },
+        { title: '03. Блики', prompt: 'Shallow depth-of-field bokeh highlights around subject, consistent character.' },
+        { title: '04. Кромка', prompt: 'Edge-focused macro shot with razor-thin DOF, consistent character.' },
+        { title: '05. Капли', prompt: 'Fine water droplets catching studio rim light, consistent character.' },
+        { title: '06. Композит', prompt: 'Balanced macro-inspired portrait framing, consistent character.' }
+      ]
+    }
+  ];
+
+  const state = {
+    activePresetId: PRESETS[0].id,
+    slots: Array.from({ length: 6 }, () => ({ status: 'idle', image: null, error: null })),
+    refDataUrl: null,
+    charDesc: '',
+    pins: DEFAULT_PINS.map(p => ({ ...p })),
+    library: [],
+    characters: [],
+    auth: {
+      provider: 'openai',
+      openaiKey: '',
+      spicyKey: '',
+      openaiBaseUrl: 'https://api.openai.com/v1',
+      spicyBaseUrl: 'https://spicyapi.ai/api/v1',
+      openaiModel: 'gpt-image-2.6-sunburst',
+      quality: 'high',
+      size: '1024x1024'
+    }
+  };
+
+  let dbPromise = null;
+  function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve) => {
+      if (!('indexedDB' in window)) return resolve(null);
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    });
+    return dbPromise;
+  }
+
+  async function idbSet(key, value) {
+    const db = await openDB();
+    if (!db) return;
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(value, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  }
+
+  async function idbGet(key) {
+    const db = await openDB();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(key);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => resolve(null);
+    });
+  }
+
+  function readWindowName() {
+    try { return JSON.parse(window.name || '{}'); } catch { return {}; }
+  }
+
+  function writeWindowName(patch) {
+    try {
+      const cur = readWindowName();
+      window.name = JSON.stringify({ ...cur, ...patch });
+    } catch {}
+  }
+
+  async function persistAuth() {
+    const payload = JSON.stringify(state.auth);
+    try { localStorage.setItem('photoshoot_auth_v1', payload); } catch {}
+    writeWindowName({ photoshoot_auth_v1: state.auth });
+    await idbSet('auth', state.auth);
+  }
+
+  async function loadAuth() {
+    let loaded = await idbGet('auth');
+    if (!loaded) {
+      try { loaded = JSON.parse(localStorage.getItem('photoshoot_auth_v1') || 'null'); } catch {}
+    }
+    if (!loaded) {
+      loaded = readWindowName().photoshoot_auth_v1 || null;
+    }
+    if (loaded && typeof loaded === 'object') {
+      state.auth = { ...state.auth, ...loaded };
+    }
+  }
+
+  async function persistAppState() {
+    const snap = {
+      activePresetId: state.activePresetId,
+      charDesc: state.charDesc,
+      pins: state.pins,
+      library: state.library.slice(0, 120),
+      characters: state.characters.slice(0, 50)
+    };
+    await idbSet('app_state', snap);
+    try { localStorage.setItem('photoshoot_meta_v1', JSON.stringify({ activePresetId: snap.activePresetId, charDesc: snap.charDesc })); } catch {}
+  }
+
+  async function loadAppState() {
+    const snap = await idbGet('app_state');
+    if (snap) {
+      if (snap.activePresetId && PRESETS.some(p => p.id === snap.activePresetId)) state.activePresetId = snap.activePresetId;
+      state.charDesc = snap.charDesc || '';
+      if (Array.isArray(snap.pins) && snap.pins.length === 6) state.pins = snap.pins;
+      if (Array.isArray(snap.library)) state.library = snap.library;
+      if (Array.isArray(snap.characters)) state.characters = snap.characters;
+    }
+  }
+
+  const $ = (id) => document.getElementById(id);
+  const currentPreset = () => PRESETS.find(p => p.id === state.activePresetId) || PRESETS[0];
+
+  function syncAuthInputs() {
+    const p = state.auth.provider;
+    $('providerSelect').value = p;
+    $('openaiModelSelect').value = state.auth.openaiModel || 'gpt-image-2.6-sunburst';
+    $('qualitySelect').value = state.auth.quality || 'high';
+    $('sizeSelect').value = state.auth.size || '1024x1024';
+    if (p === 'openai') {
+      $('activeKeyInput').value = state.auth.openaiKey || '';
+      $('baseUrlInput').value = state.auth.openaiBaseUrl || PROVIDERS.openai.baseUrl;
+      $('openaiModelSelect').disabled = false;
+      $('qualitySelect').disabled = false;
+    } else {
+      $('activeKeyInput').value = state.auth.spicyKey || '';
+      $('baseUrlInput').value = state.auth.spicyBaseUrl || PROVIDERS.nano_banana_3.baseUrl;
+      $('openaiModelSelect').disabled = true;
+      $('qualitySelect').disabled = (p === 'grok_imagine_2');
+    }
+  }
+
+  function pullAuthInputs() {
+    const p = $('providerSelect').value;
+    const key = $('activeKeyInput').value.trim();
+    const base = $('baseUrlInput').value.trim().replace(/\/+$/, '');
+    state.auth.provider = p;
+    state.auth.openaiModel = $('openaiModelSelect').value;
+    state.auth.quality = $('qualitySelect').value;
+    state.auth.size = $('sizeSelect').value;
+    if (p === 'openai') {
+      state.auth.openaiKey = key;
+      state.auth.openaiBaseUrl = base || PROVIDERS.openai.baseUrl;
+    } else {
+      state.auth.spicyKey = key;
+      state.auth.spicyBaseUrl = base || PROVIDERS.nano_banana_3.baseUrl;
+    }
+  }
+
+  function renderPresets() {
+    const box = $('presetsList');
+    box.innerHTML = '';
+    PRESETS.forEach((preset) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-item' + (preset.id === state.activePresetId ? ' active' : '');
+      btn.innerHTML = `<div class="preset-head"><span>${preset.name}</span><span class="muted">6 кадров</span></div><div class="muted">${preset.description}</div>`;
+      btn.onclick = () => {
+        state.activePresetId = preset.id;
+        state.slots = Array.from({ length: 6 }, () => ({ status: 'idle', image: null, error: null }));
+        renderPresets();
+        renderStudioMeta();
+        renderResultsGrid();
+        persistAppState();
+      };
+      box.appendChild(btn);
+    });
+  }
+
+  function renderStudioMeta() {
+    const p = currentPreset();
+    $('activePresetTitle').textContent = p.name;
+    $('activePresetDesc').textContent = p.description;
+    $('calibrationBox').classList.toggle('hidden', !p.calibration);
+    renderRefPreview();
+  }
+
+  function renderRefPreview() {
+    const wrap = $('refPreview');
+    const pinLayer = $('pinLayer');
+    wrap.querySelectorAll('img').forEach(n => n.remove());
+    pinLayer.innerHTML = '';
+    if (state.refDataUrl) {
+      const img = document.createElement('img');
+      img.src = state.refDataUrl;
+      wrap.insertBefore(img, pinLayer);
+    }
+    if (currentPreset().calibration) {
+      state.pins.forEach((pt, idx) => {
+        const dot = document.createElement('div');
+        dot.className = 'pin-dot';
+        dot.style.left = `${pt.x}%`;
+        dot.style.top = `${pt.y}%`;
+        dot.textContent = String(idx + 1);
+        pinLayer.appendChild(dot);
+      });
+    }
+  }
+
+  function renderResultsGrid() {
+    const p = currentPreset();
+    const grid = $('resultsGrid');
+    grid.innerHTML = '';
+    p.shots.forEach((shot, i) => {
+      const slot = state.slots[i] || { status: 'idle', image: null, error: null };
+      const card = document.createElement('div');
+      card.className = 'slot';
+
+      const media = document.createElement('div');
+      media.className = 'slot-media';
+      media.innerHTML = `<span class="slot-index">#${i + 1}</span>`;
+      if (slot.image) {
+        const img = document.createElement('img');
+        img.src = slot.image;
+        img.alt = shot.title;
+        img.onclick = () => openLightbox(shot.title, slot.image);
+        media.appendChild(img);
+      } else if (slot.status === 'loading') {
+        media.innerHTML += `<div class="muted">Генерация...</div>`;
+      } else if (slot.error) {
+        media.innerHTML += `<div class="slot-err"><b>${shot.title}</b>\n\n${slot.error}</div>`;
+      } else {
+        media.innerHTML += `<div class="muted"><b>${shot.title}</b><br/>Нажмите «Создать серию» или импортируйте фото</div>`;
+      }
+
+      const body = document.createElement('div');
+      body.className = 'slot-body';
+      body.innerHTML = `<div class="slot-title">${shot.title}</div>`;
+
+      const actions = document.createElement('div');
+      actions.className = 'slot-actions';
+
+      const regenBtn = document.createElement('button');
+      regenBtn.type = 'button';
+      regenBtn.textContent = 'Перегенерить';
+      regenBtn.onclick = () => generateSlot(i);
+
+      const impBtn = document.createElement('button');
+      impBtn.type = 'button';
+      impBtn.textContent = 'Импорт';
+      impBtn.onclick = () => importToSlot(i);
+
+      const dlBtn = document.createElement('button');
+      dlBtn.type = 'button';
+      dlBtn.textContent = 'PNG';
+      dlBtn.disabled = !slot.image;
+      dlBtn.onclick = () => downloadDataUrl(slot.image, `${p.id}_${i + 1}.png`);
+
+      actions.append(regenBtn, impBtn, dlBtn);
+      body.appendChild(actions);
+      card.append(media, body);
+      grid.appendChild(card);
+    });
+  }
+
+  async function dataUrlToBlob(dataUrl) {
+    const r = await fetch(dataUrl);
+    return r.blob();
+  }
+
+  function sizeToAspectRatio(size) {
+    if (size === '1536x1024') return '3:2';
+    if (size === '1024x1536') return '2:3';
+    return '1:1';
+  }
+
+  async function generateImage(prompt, referenceDataUrl) {
+    pullAuthInputs();
+    const prov = state.auth.provider;
+    const size = state.auth.size || '1024x1024';
+
+    if (prov === 'openai') {
+      const key = state.auth.openaiKey;
+      if (!key) throw new Error('Добавьте OpenAI API-ключ и нажмите «Сохранить ключи».');
+      const root = state.auth.openaiBaseUrl || PROVIDERS.openai.baseUrl;
+      const model = state.auth.openaiModel || PROVIDERS.openai.model;
+      const quality = state.auth.quality || 'high';
+      let res;
+      if (referenceDataUrl) {
+        const form = new FormData();
+        form.append('model', model);
+        form.append('quality', quality);
+        form.append('size', size);
+        form.append('prompt', prompt);
+        form.append('image', await dataUrlToBlob(referenceDataUrl), 'reference.png');
+        res = await fetch(`${root}/images/edits`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form });
+      } else {
+        res = await fetch(`${root}/images/generations`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model, quality, size, prompt })
+        });
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error?.message || `OpenAI HTTP ${res.status}`);
+      const item = data?.data?.[0];
+      if (item?.b64_json) return `data:image/png;base64,${item.b64_json}`;
+      if (item?.url) return item.url;
+      throw new Error('Пустой ответ от OpenAI');
+    }
+
+    const key = state.auth.spicyKey;
+    if (!key) throw new Error('Добавьте ключ SpicyAPI и нажмите «Сохранить ключи».');
+    const root = state.auth.spicyBaseUrl || PROVIDERS.nano_banana_3.baseUrl;
+    const model = prov === 'nano_banana_3' ? PROVIDERS.nano_banana_3.model : PROVIDERS.grok_imagine_2.model;
+    const payload = { model, prompt, aspect_ratio: sizeToAspectRatio(size) };
+    if (prov === 'nano_banana_3') payload.resolution = '2K';
+    if (referenceDataUrl) payload.image = referenceDataUrl;
+
+    const res = await fetch(`${root}/images/edits`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error?.message || data?.message || `SpicyAPI HTTP ${res.status}`);
+    const item = data?.data?.[0] || data;
+    if (item?.b64_json) return `data:image/png;base64,${item.b64_json}`;
+    if (item?.url) return item.url;
+    throw new Error('Пустой ответ от SpicyAPI');
+  }
+
+  async function generateSlot(index) {
+    const preset = currentPreset();
+    const shot = preset.shots[index];
+    const descPart = state.charDesc.trim() ? ` Subject details: ${state.charDesc.trim()}.` : '';
+    const fullPrompt = `${shot.prompt}${descPart}`;
+    state.slots[index] = { status: 'loading', image: null, error: null };
+    renderResultsGrid();
+    try {
+      const imgUrl = await generateImage(fullPrompt, state.refDataUrl);
+      state.slots[index] = { status: 'done', image: imgUrl, error: null };
+      state.library.unshift({
+        id: `${Date.now()}_${index}`,
+        presetId: preset.id,
+        presetName: preset.name,
+        title: shot.title,
+        provider: state.auth.provider,
+        image: imgUrl,
+        createdAt: new Date().toISOString()
+      });
+      renderLibrary();
+      await persistAppState();
+    } catch (err) {
+      state.slots[index] = { status: 'error', image: null, error: err.message || String(err) };
+    }
+    renderResultsGrid();
+  }
+
+  async function generateSeries() {
+    const btn = $('generateSeriesBtn');
+    btn.disabled = true;
+    for (let i = 0; i < 6; i++) {
+      btn.textContent = `Генерация ${i + 1}/6...`;
+      await generateSlot(i);
+    }
+    btn.disabled = false;
+    btn.textContent = 'Создать серию (6 кадров)';
+  }
+
+  function importToSlot(index) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        state.slots[index] = { status: 'done', image: reader.result, error: null };
+        renderResultsGrid();
+        await persistAppState();
+      };
+      reader.readAsDataURL(f);
+    };
+    input.click();
+  }
+
+  async function cropPinsToSlots() {
+    if (!state.refDataUrl) return alert('Сначала загрузите фото референса.');
+    const img = new Image();
+    img.src = state.refDataUrl;
+    await new Promise((r, j) => { img.onload = r; img.onerror = j; });
+    const size = 1024;
+    const cropRadius = Math.min(img.width, img.height) * 0.22;
+    state.pins.forEach((pt, i) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const sx = Math.max(0, (pt.x / 100) * img.width - cropRadius);
+      const sy = Math.max(0, (pt.y / 100) * img.height - cropRadius);
+      const sw = Math.min(img.width - sx, cropRadius * 2);
+      const sh = Math.min(img.height - sy, cropRadius * 2);
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, size, size);
+      state.slots[i] = { status: 'done', image: canvas.toDataURL('image/png'), error: null };
+    });
+    renderResultsGrid();
+  }
+
+  function downloadDataUrl(url, filename) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+  }
+
+  function crc32(bytes) {
+    let c = -1;
+    for (let i = 0; i < bytes.length; i++) {
+      c = (c >>> 8) ^ CRC_TABLE[(c ^ bytes[i]) & 0xff];
+    }
+    return (c ^ -1) >>> 0;
+  }
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  async function downloadZip() {
+    const files = [];
+    for (let i = 0; i < state.slots.length; i++) {
+      const img = state.slots[i]?.image;
+      if (!img) continue;
+      const blob = await dataUrlToBlob(img);
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      files.push({ name: `${currentPreset().id}_${i + 1}.png`, data: buf });
+    }
+    if (!files.length) return alert('Нет сгенерированных кадров для ZIP.');
+
+    const enc = new TextEncoder();
+    const parts = [];
+    const central = [];
+    let offset = 0;
+
+    for (const f of files) {
+      const nameBytes = enc.encode(f.name);
+      const crc = crc32(f.data);
+      const local = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, f.data.length, true);
+      lv.setUint32(22, f.data.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      local.set(nameBytes, 30);
+      parts.push(local, f.data);
+
+      const cen = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(cen.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, f.data.length, true);
+      cv.setUint32(24, f.data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint32(42, offset, true);
+      cen.set(nameBytes, 46);
+      central.push(cen);
+      offset += local.length + f.data.length;
+    }
+
+    const centralSize = central.reduce((s, a) => s + a.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+
+    const zipBlob = new Blob([...parts, ...central, eocd], { type: 'application/zip' });
+    const url = URL.createObjectURL(zipBlob);
+    downloadDataUrl(url, `${currentPreset().id}_pack.zip`);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function renderLibrary() {
+    $('libCount').textContent = String(state.library.length);
+    const grid = $('libraryGrid');
+    grid.innerHTML = '';
+    state.library.forEach((item) => {
+      const card = document.createElement('div');
+      card.className = 'slot';
+      card.innerHTML = `<div class="slot-media"><img src="${item.image}" alt="${item.title}"/></div><div class="slot-body"><div class="slot-title">${item.title}</div><div class="muted">${item.presetName} · ${item.provider}</div></div>`;
+      card.querySelector('img').onclick = () => openLightbox(`${item.presetName} — ${item.title}`, item.image);
+      grid.appendChild(card);
+    });
+  }
+
+  function renderCharacters() {
+    $('charCount').textContent = String(state.characters.length);
+    const grid = $('charactersGrid');
+    grid.innerHTML = '';
+    state.characters.forEach((ch, idx) => {
+      const card = document.createElement('div');
+      card.className = 'slot';
+      card.innerHTML = `<div class="slot-media"><img src="${ch.image}" alt="${ch.name}"/></div><div class="slot-body"><div class="slot-title">${ch.name}</div><div class="muted">${ch.desc || ''}</div><div class="slot-actions"><button type="button">Использовать</button><button type="button">Удалить</button></div></div>`;
+      const [useBtn, delBtn] = card.querySelectorAll('button');
+      useBtn.onclick = () => {
+        state.refDataUrl = ch.image;
+        state.charDesc = ch.desc || '';
+        $('charDescInput').value = state.charDesc;
+        renderRefPreview();
+        switchTab('studio');
+      };
+      delBtn.onclick = async () => {
+        state.characters.splice(idx, 1);
+        renderCharacters();
+        await persistAppState();
+      };
+      grid.appendChild(card);
+    });
+  }
+
+  function openLightbox(title, src) {
+    $('lightboxTitle').textContent = title;
+    $('lightboxImg').src = src;
+    $('lightboxModal').classList.add('open');
+  }
+
+  function switchTab(tab) {
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    $('tab-studio').classList.toggle('hidden', tab !== 'studio');
+    $('tab-library').classList.toggle('hidden', tab !== 'library');
+    $('tab-characters').classList.toggle('hidden', tab !== 'characters');
+  }
+
+  async function describeCharacter() {
+    if (!state.refDataUrl) return alert('Сначала загрузите фото персонажа.');
+    pullAuthInputs();
+    if (state.auth.provider !== 'openai' || !state.auth.openaiKey) {
+      return alert('Автоописание работает через OpenAI API (gpt-4o-mini). Укажите ключ OpenAI.');
+    }
+    const res = await fetch(`${state.auth.openaiBaseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${state.auth.openaiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Describe face, hair, clothing, and key visual traits concisely in English for consistency.' },
+            { type: 'image_url', image_url: { url: state.refDataUrl } }
+          ]
+        }]
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) return alert(data?.error?.message || `HTTP ${res.status}`);
+    state.charDesc = data?.choices?.[0]?.message?.content?.trim() || '';
+    $('charDescInput').value = state.charDesc;
+    await persistAppState();
+  }
+
+  async function checkUpdates(silent = false) {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const latest = data.tag_name;
+      const asset = (data.assets || []).find(a => a.name === 'photoshoot.html');
+      if (latest && latest !== APP_VERSION && asset) {
+        if (confirm(`Доступна новая версия: ${latest} (у вас: ${APP_VERSION}).\nЗакройте окно и запустите ярлык «Фотошут» для автообновления, либо нажмите ОК для скачивания.`)) {
+          window.open(asset.browser_download_url, '_blank');
+        }
+      } else if (!silent) {
+        alert(`Установлена актуальная версия: ${APP_VERSION}`);
+      }
+    } catch (e) {
+      if (!silent) alert('Не удалось проверить обновления: ' + e.message);
+    }
+  }
+
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+  $('providerSelect').onchange = () => { pullAuthInputs(); syncAuthInputs(); persistAuth(); };
+  $('toggleKeyBtn').onclick = () => {
+    const inp = $('activeKeyInput');
+    const isPass = inp.type === 'password';
+    inp.type = isPass ? 'text' : 'password';
+    $('toggleKeyBtn').textContent = isPass ? 'Скрыть' : 'Показать';
+  };
+  $('saveAuthBtn').onclick = async () => {
+    pullAuthInputs();
+    await persistAuth();
+    $('authHint').textContent = `Сохранено (${PROVIDERS[state.auth.provider].label}). Ключи OpenAI и SpicyAPI записаны в IDB + localStorage + window.name.`;
+  };
+  $('testAuthBtn').onclick = async () => {
+    pullAuthInputs();
+    await persistAuth();
+    try {
+      if (state.auth.provider === 'openai') {
+        const r = await fetch(`${state.auth.openaiBaseUrl}/models`, { headers: { Authorization: `Bearer ${state.auth.openaiKey}` } });
+        if (!r.ok) throw new Error(`OpenAI HTTP ${r.status}`);
+        alert('OpenAI API ключ валиден.');
+      } else {
+        if (!state.auth.spicyKey) throw new Error('Ключ SpicyAPI пуст.');
+        alert('Ключ SpicyAPI сохранён. Для проверки списания/доступа запустите «Перегенерить» на слоте #1.');
+      }
+    } catch (e) {
+      alert('Ошибка проверки ключа: ' + e.message);
+    }
+  };
+  $('uploadRefBtn').onclick = () => $('refFileInput').click();
+  $('refFileInput').onchange = () => {
+    const f = $('refFileInput').files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      state.refDataUrl = reader.result;
+      renderRefPreview();
+      await persistAppState();
+    };
+    reader.readAsDataURL(f);
+  };
+  $('charDescInput').oninput = () => { state.charDesc = $('charDescInput').value; persistAppState(); };
+  $('describeCharBtn').onclick = () => describeCharacter().catch(e => alert(e.message));
+  $('cropPinsBtn').onclick = () => cropPinsToSlots().catch(e => alert(e.message));
+  $('resetPinsBtn').onclick = () => { state.pins = DEFAULT_PINS.map(p => ({ ...p })); renderRefPreview(); persistAppState(); };
+  $('generateSeriesBtn').onclick = generateSeries;
+  $('downloadZipBtn').onclick = downloadZip;
+  $('clearLibBtn').onclick = async () => { state.library = []; renderLibrary(); await persistAppState(); };
+  $('saveCurrentCharBtn').onclick = async () => {
+    if (!state.refDataUrl) return alert('Сначала загрузите фото референса.');
+    const name = prompt('Имя персонажа:', `Персонаж ${state.characters.length + 1}`);
+    if (!name) return;
+    state.characters.unshift({ name, desc: state.charDesc, image: state.refDataUrl });
+    renderCharacters();
+    await persistAppState();
+  };
+  $('exportJsonBtn').onclick = () => {
+    const dump = {
+      version: APP_VERSION,
+      activePresetId: state.activePresetId,
+      charDesc: state.charDesc,
+      pins: state.pins,
+      library: state.library,
+      characters: state.characters
+    };
+    const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    downloadDataUrl(url, `photoshoot_backup_${Date.now()}.json`);
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+  };
+  $('importJsonBtn').onclick = () => $('importJsonInput').click();
+  $('importJsonInput').onchange = () => {
+    const f = $('importJsonInput').files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const d = JSON.parse(reader.result);
+        if (d.activePresetId && PRESETS.some(p => p.id === d.activePresetId)) state.activePresetId = d.activePresetId;
+        state.charDesc = d.charDesc || '';
+        if (Array.isArray(d.pins) && d.pins.length === 6) state.pins = d.pins;
+        if (Array.isArray(d.library)) state.library = d.library;
+        if (Array.isArray(d.characters)) state.characters = d.characters;
+        $('charDescInput').value = state.charDesc;
+        renderPresets(); renderStudioMeta(); renderResultsGrid(); renderLibrary(); renderCharacters();
+        await persistAppState();
+        alert('Бэкап импортирован.');
+      } catch (e) {
+        alert('Ошибка чтения JSON: ' + e.message);
+      }
+    };
+    reader.readAsText(f);
+  };
+  $('checkUpdateBtn').onclick = () => checkUpdates(false);
+  $('closeLightboxBtn').onclick = () => $('lightboxModal').classList.remove('open');
+  $('lightboxModal').onclick = (e) => { if (e.target === $('lightboxModal')) $('lightboxModal').classList.remove('open'); };
+
+  (async function init() {
+    await loadAuth();
+    await loadAppState();
+    syncAuthInputs();
+    $('charDescInput').value = state.charDesc;
+    renderPresets();
+    renderStudioMeta();
+    renderResultsGrid();
+    renderLibrary();
+    renderCharacters();
+    checkUpdates(true);
+  })();
+})();
+</script>
+</body>
+</html>
