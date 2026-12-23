@@ -138,7 +138,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.23-3</span>
+        <span class="badge" id="versionBadge">v2026.12.23-4</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -276,7 +276,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.23-3';
+  const APP_VERSION = 'v2026.12.23-4';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -384,14 +384,32 @@
     {
       id: 'extreme_6',
       name: '6 экстремальных кадров',
-      description: 'Высокий контраст, скорость и нестандартные углы',
+      description: 'Высокий контраст, скорость и разные позы/дистанции без копирования исходника',
       shots: [
-        { title: '01. Прыжок', prompt: 'Mid-air athletic jump frozen with fast shutter, natural gravity and cloth motion.' },
-        { title: '02. Взгляд снизу', prompt: 'Dramatic low-angle upward shot against sky or ceiling.' },
-        { title: '03. Дождь и блики', prompt: 'Night rain street scene with subtle neon reflections on wet pavement, keeping the exact person from the reference image in focus.' },
-        { title: '04. Скоростной трекинг', prompt: 'Panning motion-blur shot following fast movement while face stays sharp.' },
-        { title: '05. Узкий коридор', prompt: 'Symmetrical perspective corridor shot with cinematic tension.' },
-        { title: '06. Силуэт в дымке', prompt: 'Atmospheric backlit silhouette with volumetric haze, preserving body proportions and hair.' }
+        {
+          title: '01. Прыжок',
+          prompt: 'Wide full-body action shot of the same person leaping across a concrete gap in mid-air, knees tucked dynamically, arms extended for balance, camera positioned low and to the side. Calm determined focus instead of screaming; do not copy the source framing or head angle.'
+        },
+        {
+          title: '02. Взгляд снизу',
+          prompt: 'Extreme low-angle three-quarter shot from near the ground looking up at the same person standing on a rooftop ledge, chin slightly lowered, composed intense gaze, clouds and steel beams overhead. Change pose and expression away from the reference photo.'
+        },
+        {
+          title: '03. Дождь и блики',
+          prompt: 'Medium-close street frame in heavy night rain with wet asphalt reflections; the same person turns their head over the shoulder with a quiet, alert, neutral-to-wary expression, rain streaks on hair and shoulders. Do not reuse the reference scream or crop.'
+        },
+        {
+          title: '04. Скоростной трекинг',
+          prompt: 'Side-profile tracking shot at medium distance as the same person sprints past a moving train or barrier, leaning forward into the wind with natural motion blur across the background. Distinct body angle and relaxed mouth compared to the reference.'
+        },
+        {
+          title: '05. Узкий коридор',
+          prompt: 'Deep perspective shot down a narrow industrial corridor; the same person walks away or angles diagonally past pipes, head turned slightly in profile with a stoic expression, strong leading lines. Completely different composition from the input image.'
+        },
+        {
+          title: '06. Силуэт в дымке',
+          prompt: 'Backlit atmospheric medium-wide shot through thick smoke and stage haze; the same person stands with hands braced on a railing, head tilted slightly up catching rim light, subtle tired half-smile. Keep identity markers consistent without copying the original frame.'
+        }
       ]
     },
     {
