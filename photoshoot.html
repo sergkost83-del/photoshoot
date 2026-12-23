@@ -138,7 +138,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.23-2</span>
+        <span class="badge" id="versionBadge">v2026.12.23-3</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -276,7 +276,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.23-2';
+  const APP_VERSION = 'v2026.12.23-3';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -719,9 +719,9 @@
     return '1:1';
   }
 
-  function buildFullPrompt(preset, shot) {
+  function buildFullPrompt(preset, shot, hasRef) {
     const parts = [];
-    if (!preset.isProduct && state.refDataUrl && state.identityLock) {
+    if (!preset.isProduct && hasRef && state.identityLock) {
       parts.push(IDENTITY_LOCK_PROMPT);
     }
     parts.push(shot.prompt);
@@ -793,11 +793,12 @@
   async function generateSlot(index) {
     const preset = currentPreset();
     const shot = preset.shots[index];
-    const fullPrompt = buildFullPrompt(preset, shot);
+    const refSource = state.refDataUrl || state.slots[index]?.image || null;
+    const fullPrompt = buildFullPrompt(preset, shot, Boolean(refSource));
     state.slots[index] = { status: 'loading', image: null, error: null };
     renderResultsGrid();
     try {
-      const imgUrl = await generateImage(fullPrompt, state.refDataUrl);
+      const imgUrl = await generateImage(fullPrompt, refSource);
       state.slots[index] = { status: 'done', image: imgUrl, error: null };
       state.library.unshift({
         id: `${Date.now()}_${index}`,
@@ -1009,25 +1010,35 @@
     if (state.auth.provider !== 'openai' || !state.auth.openaiKey) {
       return alert('Автоописание работает через OpenAI API (gpt-4o-mini). Укажите ключ OpenAI.');
     }
-    const res = await fetch(`${state.auth.openaiBaseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${state.auth.openaiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        messages: [{
-          role: 'user',
-          content: [
-            { type: 'text', text: 'Describe face structure, ethnicity, age range, hair color/style, body proportions, skin tone, and outfit concisely in English so an image editor can keep the exact same person.' },
-            { type: 'image_url', image_url: { url: state.refDataUrl } }
-          ]
-        }]
-      })
-    });
-    const data = await res.json();
-    if (!res.ok) return alert(data?.error?.message || `HTTP ${res.status}`);
-    state.charDesc = data?.choices?.[0]?.message?.content?.trim() || '';
-    $('charDescInput').value = state.charDesc;
-    await persistAppState();
+    const btn = $('describeCharBtn');
+    const prevText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Описание...';
+    try {
+      const res = await fetch(`${state.auth.openaiBaseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${state.auth.openaiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'text', text: 'Describe face structure, ethnicity, age range, hair color/style, body proportions, skin tone, and outfit in one plain English sentence without markdown or bullets.' },
+              { type: 'image_url', image_url: { url: state.refDataUrl } }
+            ]
+          }]
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      const raw = data?.choices?.[0]?.message?.content || '';
+      state.charDesc = raw.replace(/\*{1,2}|`+/g, '').replace(/^\s*[-#]+\s*/gm, '').replace(/\s+/g, ' ').trim();
+      $('charDescInput').value = state.charDesc;
+      await persistAppState();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
   }
 
   async function checkUpdates(silent = false) {
