@@ -154,6 +154,12 @@
     .modal-backdrop.open { display: flex; }
     .modal-box { max-width: 920px; width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
     .modal-box img { max-height: 75vh; object-fit: contain; width: 100%; border-radius: 10px; background: #090b10; }
+    .slot[draggable="true"] .slot-media { cursor: grab; }
+    .slot.dragging { opacity: .55; cursor: grabbing; }
+    .drag-over { outline: 2px dashed var(--accent-2); outline-offset: -2px; background-color: rgba(124,58,237,.18); }
+    .drag-over.slot { border-color: var(--accent-2); }
+    .library-grid, #charPhotosGrid { min-height: 48px; }
+    .dnd-hint { font-size: 12px; color: var(--muted); line-height: 1.4; }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -163,7 +169,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.23-5</span>
+        <span class="badge" id="versionBadge">v2026.12.23-6</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -255,6 +261,7 @@
           <button id="downloadZipBtn" class="ok-btn" type="button">Скачать всё (ZIP)</button>
         </div>
       </div>
+      <div class="dnd-hint">Перетаскивайте кадры между слотами или на вкладки; задержитесь над вкладкой, чтобы выбрать точное место.</div>
       <div class="grid-3x2" id="resultsGrid"></div>
     </section>
   </main>
@@ -277,6 +284,7 @@
         <button id="clearLibBtn" type="button">Очистить</button>
       </div>
     </div>
+    <div class="dnd-hint">Перетащите кадр на другую карточку для изменения порядка или на персонажа / Студию.</div>
     <div class="library-grid" id="libraryGrid"></div>
   </section>
 
@@ -355,7 +363,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.23-5';
+  const APP_VERSION = 'v2026.12.23-6';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -545,14 +553,18 @@
   }
 
   async function persistAppState() {
-    await idbSet('app_state', {
+    return await idbSet('app_state', {
       activePresetId: state.activePresetId,
       charDesc: state.charDesc,
       identityLock: state.identityLock,
       antiUncanny: state.antiUncanny,
       pins: state.pins,
-      library: state.library.slice(0, 200),
-      characters: state.characters.slice(0, 60)
+      slots: state.slots.map(s => s.status === 'loading' ? { ...s, status: s.image ? 'done' : 'idle' } : s),
+      refDataUrl: state.refDataUrl,
+      activeCharId: state.activeCharId,
+      activeCharSection: state.activeCharSection,
+      library: state.library,
+      characters: state.characters
     });
   }
   async function loadAppState() {
@@ -565,6 +577,10 @@
     if (Array.isArray(snap.pins) && snap.pins.length === 6) state.pins = snap.pins;
     if (Array.isArray(snap.library)) state.library = snap.library.map(x => ({ ...x, favorite: Boolean(x.favorite), characterId: x.characterId || '' }));
     if (Array.isArray(snap.characters)) state.characters = snap.characters.map(normalizeCharacter);
+    if (Array.isArray(snap.slots) && snap.slots.length === 6) state.slots = snap.slots.map(s => s && typeof s === 'object' ? { ...s, status: s.status === 'loading' ? (s.image ? 'done' : 'idle') : s.status } : emptySlot());
+    if (typeof snap.refDataUrl === 'string') state.refDataUrl = snap.refDataUrl;
+    if (findChar(snap.activeCharId)) state.activeCharId = snap.activeCharId;
+    if (CHAR_SECTIONS.includes(snap.activeCharSection)) state.activeCharSection = snap.activeCharSection;
     if (state.characters.length && !state.activeCharId) state.activeCharId = state.characters[0].id;
   }
 
@@ -676,6 +692,205 @@
     }
   }
 
+  // Drag payloads are frame identifiers from this page, not image data or API keys.
+  const CHAR_SECTIONS = ['refs', 'favorites', 'shoots', 'wardrobe', 'archive'];
+  const emptySlot = () => ({ status: 'idle', image: null, error: null, meta: null });
+  const dragId = prefix => prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+  let draggedFrame = null;
+  let hoverTabTimer = null;
+  let hoverTab = null;
+
+  function clearDragHighlights() {
+    clearTimeout(hoverTabTimer); hoverTabTimer = null; hoverTab = null;
+    document.querySelectorAll('.dragging, .drag-over').forEach(el => el.classList.remove('dragging', 'drag-over'));
+  }
+  function finishDrag() { draggedFrame = null; clearDragHighlights(); }
+  function bindDropZone(el, target, hover = false) {
+    el.addEventListener('dragover', e => {
+      if (!draggedFrame) return;
+      e.preventDefault(); e.stopPropagation();
+      e.dataTransfer.dropEffect = 'move'; el.classList.add('drag-over');
+      if (hover && target.kind === 'tab' && hoverTab !== target.tab) {
+        clearTimeout(hoverTabTimer); hoverTab = target.tab;
+        hoverTabTimer = setTimeout(() => { if (draggedFrame && hoverTab === target.tab) switchTab(target.tab); }, 450);
+      }
+    });
+    el.addEventListener('dragleave', e => {
+      if (e.relatedTarget && el.contains(e.relatedTarget)) return;
+      el.classList.remove('drag-over');
+      if (hover && hoverTab === target.tab) { clearTimeout(hoverTabTimer); hoverTabTimer = null; hoverTab = null; }
+    });
+    el.addEventListener('drop', async e => {
+      if (!draggedFrame) return;
+      e.preventDefault(); e.stopPropagation();
+      const session = draggedFrame;
+      let incoming;
+      try { incoming = JSON.parse(e.dataTransfer.getData('text/plain') || '{}'); } catch { finishDrag(); return; }
+      finishDrag();
+      if (incoming.token !== session.token) return;
+      try { await moveFrame(session.payload, target); }
+      catch (err) { alert('Не удалось перенести кадр: ' + (err.message || err)); }
+    });
+  }
+  function bindCardDrag(card, payload, target) {
+    if (payload) {
+      card.draggable = true;
+      card.querySelectorAll('img').forEach(img => { img.draggable = false; });
+      card.addEventListener('dragstart', e => {
+        if (!e.dataTransfer || (e.target.closest && e.target.closest('button,input,select,textarea,.menu-popover'))) { e.preventDefault(); return; }
+        draggedFrame = { token: dragId('drag'), payload };
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', JSON.stringify({ ...payload, token: draggedFrame.token }));
+        card.classList.add('dragging');
+      });
+      card.addEventListener('dragend', finishDrag);
+    }
+    bindDropZone(card, target);
+  }
+  function resolveFrame(payload) {
+    if (payload.kind === 'slot') {
+      const slot = state.slots[payload.index];
+      if (!slot?.image || slot.status === 'loading') return null;
+      const lib = state.library.find(x => x.id === slot.meta?.libraryId) ||
+        state.library.find(x => x.image === slot.image && x.presetId === slot.meta?.presetId && x.slotIndex === slot.meta?.slotIndex);
+      return { image: slot.image, item: lib, meta: slot.meta || {}, slot };
+    }
+    if (payload.kind === 'library') {
+      const item = state.library.find(x => x.id === payload.id);
+      return item?.image ? { image: item.image, item, meta: item } : null;
+    }
+    if (payload.kind === 'character') {
+      const ch = findChar(payload.charId);
+      const section = ch?.sections[payload.section];
+      const ph = section?.find(x => x.id === payload.id);
+      if (!ph?.image) return null;
+      const item = state.library.find(x => x.id === ph.libraryId) ||
+        state.library.find(x => x.image === ph.image && x.characterId === ch.id);
+      return { image: ph.image, item, meta: item || { ...ph, characterId: ch.id, favorite: payload.section === 'favorites' }, ch, ph, section };
+    }
+    return null;
+  }
+  function ensureLibraryFrame(frame) {
+    if (frame.item && state.library.includes(frame.item)) return frame.item;
+    const meta = frame.meta || {};
+    const item = { ...meta, id: dragId('frame'), image: frame.image,
+      presetId: meta.presetId || currentPreset().id,
+      presetName: meta.presetName || currentPreset().name,
+      title: meta.title || frame.ph?.hint || meta.slotTitle || 'Импортированный кадр',
+      provider: meta.provider || 'импорт', createdAt: meta.createdAt || new Date().toISOString(),
+      favorite: Boolean(meta.favorite), characterId: meta.characterId || '' };
+    state.library.unshift(item); frame.item = item;
+    if (frame.slot) frame.slot.meta = { ...frame.slot.meta, libraryId: item.id };
+    if (frame.ph) frame.ph.libraryId = item.id;
+    return item;
+  }
+  function applyFrameLink(item, charId, favorite) {
+    item.characterId = charId;
+    item.favorite = favorite;
+    for (const slot of state.slots) {
+      if (slot.image && (slot.meta?.libraryId === item.id ||
+        (slot.image === item.image && slot.meta?.presetId === item.presetId && slot.meta?.slotIndex === item.slotIndex))) {
+        slot.meta = { ...slot.meta, libraryId: item.id, characterId: charId, favorite };
+      }
+    }
+  }
+  function placeInCharacter(frame, target) {
+    const ch = findChar(target.charId);
+    if (!ch) throw new Error('Сначала создайте или выберите персонажа.');
+    const section = target.section;
+    if (!CHAR_SECTIONS.includes(section)) throw new Error('Неизвестный раздел.');
+    const destination = ch.sections[section];
+    const existing = frame.ph && frame.section === destination ? frame.ph :
+      destination.find(x => (frame.item && x.libraryId === frame.item.id) || x.image === frame.image);
+    if (target.beforeId && existing?.id === target.beforeId) return;
+    if (frame.ph && frame.section === destination && target.beforeId) {
+      // Reorder at the target's original position, in either direction.
+      const from = destination.indexOf(frame.ph), to = destination.findIndex(x=>x.id === target.beforeId);
+      if (from >= 0 && to >= 0 && from !== to) {
+        destination.splice(from,1); destination.splice(to,0,frame.ph);
+      }
+      return;
+    }
+    let entry = frame.ph || existing;
+    const item = ensureLibraryFrame(frame);
+    // Library is the master copy; a character photo physically moves between its sections.
+    // Other sections and independently saved character photos must not be deleted.
+    if (!entry) {
+      entry = { id: dragId('ph'), image: frame.image, hint: item.title || item.slotTitle || 'кадр' };
+    }
+    entry.libraryId = item.id;
+    // Remove the source entry and the duplicate target only, keeping other placements.
+    if (frame.ph && frame.section !== destination) {
+      const from = frame.section.indexOf(frame.ph);
+      if (from >= 0) frame.section.splice(from,1);
+    }
+    const old = existing ? destination.indexOf(existing) : -1;
+    if (old >= 0) destination.splice(old,1);
+    const before = target.beforeId ? destination.findIndex(x => x.id === target.beforeId) : -1;
+    destination.splice(before < 0 ? (old >= 0 ? Math.min(old,destination.length) : 0) : before,0,entry);
+    if (!ch.image) ch.image = frame.image;
+    const wasCharacterFavorite = frame.ch && frame.section === frame.ch.sections.favorites;
+    applyFrameLink(item,ch.id,section === 'favorites' || (!wasCharacterFavorite && section !== 'archive' && Boolean(item.favorite)));
+    state.activeCharId = ch.id; state.activeCharSection = section;
+  }
+  async function moveFrame(payload, target) {
+    const frame = resolveFrame(payload);
+    if (!frame) return;
+    if (target.kind === 'tab') {
+      switchTab(target.tab);
+      if (target.tab === 'studio') {
+        if (payload.kind === 'slot') return;
+        const free = state.slots.findIndex(s => !s.image && s.status !== 'loading');
+        if (free < 0) { alert('Все слоты заняты. Перетащите фото на нужный слот (он сохранит прежний кадр в библиотеке).'); return; }
+        target = { kind: 'slot', index: free };
+      } else if (target.tab === 'library') {
+        target = { kind: 'library' };
+      } else {
+        const charId = state.activeCharId;
+        if (!findChar(charId)) { alert('Выберите или создайте персонажа, затем перетащите кадр в его раздел.'); return; }
+        target = { kind: 'character', charId, section: state.activeCharSection };
+      }
+    }
+    if (target.kind === 'slot') {
+      if ($('generateSeriesBtn').disabled || state.slots.some(s => s.status === 'loading')) throw new Error('Дождитесь окончания генерации перед перестановкой слотов.');
+      const i = target.index, dst = state.slots[i];
+      if (!dst || dst.status === 'loading') throw new Error('Дождитесь окончания генерации этого слота.');
+      if (payload.kind === 'slot') {
+        if (i === payload.index) return;
+        [state.slots[payload.index], state.slots[i]] = [state.slots[i], state.slots[payload.index]];
+      } else {
+        // Preserve the overwritten image in Library before replacing an occupied slot.
+        if (dst.image && dst.image !== frame.image) ensureLibraryFrame(resolveFrame({kind:'slot',index:i}));
+        const item = ensureLibraryFrame(frame);
+        state.slots[i] = { status:'done', image:frame.image, error:null, meta:{ ...frame.meta, libraryId:item.id, characterId:item.characterId, favorite:item.favorite } };
+      }
+      switchTab('studio');
+    } else if (target.kind === 'library') {
+      const item = ensureLibraryFrame(frame);
+      if (target.id && target.id !== item.id) {
+        const from = state.library.indexOf(item);
+        let to = state.library.findIndex(x => x.id === target.id);
+        if (from >= 0 && to >= 0) { state.library.splice(from,1); state.library.splice(to,0,item); }
+      }
+      if (!target.id) {
+        state.libFilter = 'all'; state.libCharFilter = '';
+        document.querySelectorAll('[data-lib-filter]').forEach(x => x.classList.toggle('active', x.dataset.libFilter === 'all'));
+      }
+      switchTab('library');
+    } else if (target.kind === 'character') {
+      placeInCharacter(frame,target);
+      switchTab('characters');
+    } else if (target.kind === 'reference') {
+      state.refDataUrl = frame.image;
+      const ch = findChar(frame.ch?.id || frame.item?.characterId || frame.meta?.characterId);
+      if (ch) { state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; }
+      renderRefPreview(); switchTab('studio');
+    } else return;
+    renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
+    const saved = await persistAppState();
+    if (!saved) alert('Кадр перенесён, но браузер не смог сохранить изменения. Не закрывайте окно; экспортируйте библиотеку.');
+  }
+
   function renderResultsGrid() {
     const p = currentPreset();
     const grid = $('resultsGrid');
@@ -767,6 +982,7 @@
       actions.append(regenBtn, impBtn, dlBtn, favBtn);
       body.append(picker, actions);
       card.append(media, body);
+      bindCardDrag(card, slot.image && slot.status !== 'loading' ? {kind:'slot',index:i} : null, {kind:'slot',index:i});
       grid.appendChild(card);
     });
   }
@@ -857,6 +1073,7 @@
       };
       state.slots[index] = { status: 'done', image: imgUrl, error: null, meta };
       const item = { id: `${Date.now()}_${index}`, image: imgUrl, ...meta };
+      meta.libraryId = item.id;
       state.library.unshift(item);
       if (item.characterId) attachItemToCharacter(item, item.characterId);
       renderLibrary(); renderCharactersList(); renderCharEditor();
@@ -907,7 +1124,7 @@
       ctx.drawImage(img, sx, sy, Math.min(img.width - sx, rad * 2), Math.min(img.height - sy, rad * 2), 0, 0, size, size);
       state.slots[i] = { status: 'done', image: c.toDataURL('image/png'), error: null, meta: { presetId: p.id, presetName: p.name, slotIndex: i + 1, slotTitle: p.shots[i].title, provider: 'кроп', createdAt: new Date().toISOString(), prompt: p.shots[i].prompt } };
     });
-    renderResultsGrid();
+    renderResultsGrid(); await persistAppState();
   }
 
   function downloadDataUrl(url, filename) { const a = document.createElement('a'); a.href = url; a.download = filename; a.click(); }
@@ -1002,6 +1219,7 @@
       actions.append(favBtn, dlBtn);
       body.append(picker, actions);
       card.append(media, body);
+      bindCardDrag(card, {kind:'library',id:item.id}, {kind:'library',id:item.id});
       grid.appendChild(card);
     });
   }
@@ -1016,6 +1234,8 @@
       const total = Object.values(ch.sections).reduce((s, a) => s + a.length, 0);
       el.innerHTML = `<img src="${escapeHtml(ch.image || EMPTY_AVATAR)}" alt="${escapeHtml(ch.name)}"/><div style="min-width:0;flex:1;"><div style="font-weight:700;font-size:13px;">${escapeHtml(ch.name)}</div><div class="muted">Фото в разделах: ${total}</div></div>`;
       el.onclick = () => { state.activeCharId = ch.id; renderCharactersList(); renderCharEditor(); };
+      // Drop onto a named character, using the currently selected section.
+      bindDropZone(el, {kind:'character',charId:ch.id,get section(){return state.activeCharSection;}});
       list.appendChild(el);
     });
   }
@@ -1047,6 +1267,8 @@
       const [useBtn, delBtn] = card.querySelectorAll('button');
       useBtn.onclick = () => { state.refDataUrl = ph.image; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; renderRefPreview(); switchTab('studio'); };
       delBtn.onclick = async () => { photos.splice(idx, 1); renderCharEditor(); renderCharactersList(); await persistAppState(); };
+      const address = {kind:'character',charId:ch.id,section:state.activeCharSection};
+      bindCardDrag(card,{...address,id:ph.id},{...address,beforeId:ph.id});
       grid.appendChild(card);
     });
   }
@@ -1098,7 +1320,17 @@
   }
 
   document.addEventListener('click', () => document.querySelectorAll('.menu-popover.open').forEach(p => p.classList.remove('open')));
-  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+  document.querySelectorAll('.tabs button').forEach(b => {
+    b.onclick = () => switchTab(b.dataset.tab);
+    bindDropZone(b,{kind:'tab',tab:b.dataset.tab},true);
+  });
+  bindDropZone($('refPreview'),{kind:'reference'});
+  bindDropZone($('libraryGrid'),{kind:'library'});
+  // The target character is resolved at drop time, not when the app first loads.
+  document.querySelectorAll('#charSectionPills .chip').forEach(b =>
+    bindDropZone(b,{kind:'character',get charId(){return state.activeCharId;},section:b.dataset.csec}));
+  bindDropZone($('charPhotosGrid'),{kind:'character',get charId(){return state.activeCharId;},get section(){return state.activeCharSection;}});
+  document.addEventListener('dragend',finishDrag);
   $('providerSelect').onchange = () => { const next = $('providerSelect').value; pullAuthInputs(state.auth.provider); state.auth.provider = next; syncAuthInputs(); persistAuth(); };
   $('toggleKeyBtn').onclick = () => { const i = $('activeKeyInput'); const p = i.type === 'password'; i.type = p ? 'text' : 'password'; $('toggleKeyBtn').textContent = p ? 'Скрыть' : 'Показать'; };
   $('saveAuthBtn').onclick = async () => { pullAuthInputs(); await persistAuth(); $('authHint').textContent = `Сохранено (${PROVIDERS[state.auth.provider].label}).`; };
@@ -1203,7 +1435,7 @@
   };
 
   $('exportJsonBtn').onclick = () => {
-    const blob = new Blob([JSON.stringify({ version: APP_VERSION, activePresetId: state.activePresetId, charDesc: state.charDesc, pins: state.pins, library: state.library, characters: state.characters }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: APP_VERSION, activePresetId: state.activePresetId, charDesc: state.charDesc, pins: state.pins, slots: state.slots, refDataUrl: state.refDataUrl, activeCharId: state.activeCharId, activeCharSection: state.activeCharSection, library: state.library, characters: state.characters }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); downloadDataUrl(url, `photoshoot_backup_${Date.now()}.json`); setTimeout(() => URL.revokeObjectURL(url), 3000);
   };
   $('importJsonBtn').onclick = () => $('importJsonInput').click();
@@ -1218,6 +1450,10 @@
         if (Array.isArray(d.pins) && d.pins.length === 6) state.pins = d.pins;
         if (Array.isArray(d.library)) state.library = d.library;
         if (Array.isArray(d.characters)) state.characters = d.characters.map(normalizeCharacter);
+        if (Array.isArray(d.slots) && d.slots.length === 6) state.slots = d.slots.map(s => s && typeof s === 'object' ? {...s, status:s.status === 'loading' ? (s.image ? 'done' : 'idle') : s.status} : emptySlot());
+        if (typeof d.refDataUrl === 'string' || d.refDataUrl === null) state.refDataUrl = d.refDataUrl;
+        if (findChar(d.activeCharId)) state.activeCharId = d.activeCharId;
+        if (CHAR_SECTIONS.includes(d.activeCharSection)) state.activeCharSection = d.activeCharSection;
         $('charDescInput').value = state.charDesc;
         renderPresets(); renderStudioMeta(); renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
         await persistAppState(); alert('Бэкап импортирован.');
