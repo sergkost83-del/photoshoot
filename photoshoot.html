@@ -111,11 +111,18 @@
     .menu-wrap { position: absolute; top: 8px; right: 8px; z-index: 4; }
     .menu-btn { padding: 2px 8px; font-size: 14px; line-height: 1.2; background: rgba(11,13,19,.86); }
     .menu-popover {
-      position: absolute; right: 0; top: 30px; width: 270px; background: var(--panel);
+      position: fixed; right: auto; top: 0; left: 0; width: min(290px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; z-index: 80; background: var(--panel);
       border: 1px solid var(--accent-2); border-radius: 11px; padding: 10px;
       box-shadow: 0 12px 30px rgba(0,0,0,.55); display: none; flex-direction: column; gap: 6px; text-align: left;
     }
     .menu-popover.open { display: flex; }
+    .menu-popover button { text-align:left; font-size:12px; white-space:normal; flex-shrink:0; }
+    .menu-popover select { width:100%; min-width:0; font-size:12px; flex-shrink:0; }
+    .menu-popover .danger { color:#fca5a5; }
+    .menu-popover .menu-group { border-top:1px solid var(--border); padding-top:7px; display:flex; flex-direction:column; gap:5px; }
+    .menu-popover .menu-group summary { cursor:pointer; font-size:12px; padding:6px; }
+    .menu-popover .menu-group button { width:100%; margin-top:4px; }
+    .menu-wrap:has(.open) { z-index:81; }
     .slot-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; flex: 1; justify-content: space-between; }
     .slot-title { font-weight: 700; font-size: 13px; }
     .slot-err { color: #fca5a5; font-size: 12px; line-height: 1.4; white-space: pre-wrap; }
@@ -170,7 +177,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.24-13</span>
+        <span class="badge" id="versionBadge">v2026.12.24-14</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -362,6 +369,7 @@
 
       <div class="section-pills" id="charSectionPills">
         <button class="chip active" data-csec="refs" type="button">Референсы (основные)</button>
+        <button class="chip" data-csec="poses" type="button">Позы</button>
         <button class="chip" data-csec="favorites" type="button">Избранное</button>
         <button class="chip" data-csec="shoots" type="button">Съёмки / Сцены</button>
         <button class="chip" data-csec="wardrobe" type="button">Образы / Гардероб</button>
@@ -399,7 +407,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.24-13';
+  const APP_VERSION = 'v2026.12.24-14';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -657,6 +665,7 @@
       image: ch.image || '',
       sections: {
         refs: Array.isArray(ch.sections?.refs) ? ch.sections.refs : (ch.image ? [{ id: 'init', image: ch.image, hint: 'обложка' }] : []),
+        poses: Array.isArray(ch.sections?.poses) ? ch.sections.poses : [],
         favorites: Array.isArray(ch.sections?.favorites) ? ch.sections.favorites : [],
         shoots: Array.isArray(ch.sections?.shoots) ? ch.sections.shoots : [],
         wardrobe: Array.isArray(ch.sections?.wardrobe) ? ch.sections.wardrobe : [],
@@ -877,7 +886,8 @@
 
   function syncDuoFavorite(item){const ch=findChar(item.characterId);if(ch?.kind!=='duo')return;if(item.favorite)attachItemToCharacter(item,ch.id);else ch.sections.favorites=ch.sections.favorites.filter(x=>x.libraryId!==item.id);}
   // Drag payloads are frame identifiers from this page, not image data or API keys.
-  const CHAR_SECTIONS = ['refs', 'favorites', 'shoots', 'wardrobe', 'archive'];
+  const SECTION_LABELS = {refs:'Референсы (основные)',poses:'Позы',favorites:'Избранное',shoots:'Съёмки / Сцены',wardrobe:'Образы / Гардероб',archive:'Архив'};
+  const CHAR_SECTIONS = Object.keys(SECTION_LABELS);
   const emptySlot = () => ({ status: 'idle', image: null, error: null, meta: null });
   const dragId = prefix => prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
   let draggedFrame = null;
@@ -1003,6 +1013,7 @@
       entry = { id: dragId('ph'), image: frame.image, hint: item.title || item.slotTitle || 'кадр' };
     }
     entry.libraryId = item.id;
+    for(const key of ['prompt','presetId','presetName','slotIndex','slotTitle','provider','createdAt','duoPair'])if(item[key]!=null&&entry[key]==null)entry[key]=item[key];
     // Remove the source entry and the duplicate target only, keeping other placements.
     if (frame.ph && frame.section !== destination) {
       const from = frame.section.indexOf(frame.ph);
@@ -1081,6 +1092,147 @@
     if (!saved) alert('Кадр перенесён, но браузер не смог сохранить изменения. Не закрывайте окно; экспортируйте библиотеку.');
   }
 
+
+  function closeFrameMenus(except=null) {
+    document.querySelectorAll('.menu-popover.open').forEach(p=>{if(p!==except){p.classList.remove('open');p.previousElementSibling?.setAttribute('aria-expanded','false');}});
+  }
+  function frameOwner(frame) {
+    return frame.ch || findChar(frame.item?.characterId || frame.meta?.characterId || frame.meta?.duoPair?.duoId) || null;
+  }
+  function cardDownloadName(frame,payload) {
+    const owner=frameOwner(frame),pair=frame.meta?.duoPair;
+    const person=owner?.name||pair?.duoTitle||(pair?pair.nameA+' и '+pair.nameB:'Без персонажа');
+    const section=payload.kind==='character'?SECTION_LABELS[payload.section]:payload.kind==='slot'?'Студия':'Библиотека';
+    const ordinal=payload.kind==='character'?frame.section.indexOf(frame.ph)+1:payload.kind==='slot'?payload.index+1:state.library.indexOf(frame.item)+1;
+    const shot=frame.meta?.slotTitle||frame.meta?.title||frame.ph?.hint||'Кадр';
+    return [person,section,String(Math.max(1,ordinal)).padStart(2,'0'),shot].map(v=>safeFilePart(v).replace(/\s+/g,'_').slice(0,65)).join('_')+'.png';
+  }
+  async function downloadFramePng(frame,payload) {
+    // Encode actual PNG bytes even when original is JPEG or WebP.
+    const blob=await dataUrlToBlob(frame.image);
+    if(blob.type==='image/png'){
+      const url=URL.createObjectURL(blob);downloadDataUrl(url,cardDownloadName(frame,payload));setTimeout(()=>URL.revokeObjectURL(url),4000);return;
+    }
+    const url=URL.createObjectURL(blob);
+    try{
+      const img=await loadExportImage(url),c=document.createElement('canvas');
+      c.width=img.naturalWidth||img.width;c.height=img.naturalHeight||img.height;
+      c.getContext('2d').drawImage(img,0,0);
+      const png=await new Promise(r=>c.toBlob(r,'image/png'));
+      if(!png)throw new Error('Не удалось преобразовать фото в PNG.');
+      const out=URL.createObjectURL(png);downloadDataUrl(out,cardDownloadName(frame,payload));setTimeout(()=>URL.revokeObjectURL(out),4000);
+    }finally{URL.revokeObjectURL(url);}
+  }
+  async function copyFrameInfo(meta,onlyPrompt=false) {
+    const info=onlyPrompt?meta.prompt:[meta.presetName,meta.slotTitle||meta.title,meta.provider,meta.createdAt,meta.prompt].filter(Boolean).join('\n');
+    if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(info);return;}catch{}}
+    window.prompt('Скопируйте информацию о кадре:',info);
+  }
+  async function refreshFrameChanges(){
+    renderResultsGrid();renderLibrary();renderCharactersList();renderCharEditor();
+    if(!await persistAppState())alert('Не удалось сохранить изменения. Экспортируйте JSON перед закрытием.');
+  }
+  async function removeFramePlacement(payload,all=false) {
+    if(duoBusy())throw new Error('Дождитесь окончания генерации.');
+    const f=resolveFrame(payload);if(!f)return;
+    if(payload.kind==='slot'){
+      if(!confirm('Очистить этот слот? Фото останется в Библиотеке.'))return;
+      ensureLibraryFrame(f);state.slots[payload.index]=emptySlot();
+    }else if(payload.kind==='library'){
+      if(!confirm('Удалить фото из Библиотеки? Копии в разделах персонажей и Студии останутся.'))return;
+      state.library=state.library.filter(x=>x.id!==f.item.id);state.selectedLibIds=state.selectedLibIds.filter(id=>id!==f.item.id);
+    }else if(f.ch){
+      const label=all?'из всех разделов карточки':'из текущего раздела';
+      if(!confirm('Удалить фото '+label+'? Копия в Библиотеке не удаляется.'))return;
+      if(all)for(const k of CHAR_SECTIONS)f.ch.sections[k]=f.ch.sections[k].filter(x=>x.image!==f.image&&(!f.ph.libraryId||x.libraryId!==f.ph.libraryId));
+      else f.ch.sections[payload.section]=f.section.filter(x=>x.id!==payload.id);
+      if(f.item&&payload.section==='favorites'&&!f.ch.sections.favorites.some(x=>x.image===f.image))applyFrameLink(f.item,f.item.characterId,false);
+    }
+    await refreshFrameChanges();
+  }
+  async function toggleFrameFavorite(payload) {
+    if(duoBusy())throw new Error('Дождитесь окончания генерации.');
+    const f=resolveFrame(payload);if(!f)return;
+    const item=ensureLibraryFrame(f),owner=frameOwner(f),fav=!item.favorite;
+    applyFrameLink(item,owner?.id||item.characterId||'',fav);
+    if(owner){
+      if(fav){const sec=owner.sections.favorites;if(!sec.some(x=>x.image===f.image||x.libraryId===item.id))sec.unshift({...f.ph,id:dragId('fav'),libraryId:item.id,image:f.image,hint:f.ph?.hint||item.slotTitle||item.title||'Кадр'});}
+      else owner.sections.favorites=owner.sections.favorites.filter(x=>x.image!==f.image&&x.libraryId!==item.id);
+    }
+    await refreshFrameChanges();
+  }
+  async function useFrameAsReference(payload,side='A',forceDuo=false) {
+    if(duoBusy())throw new Error('Дождитесь окончания генерации.');
+    const f=resolveFrame(payload);if(!f)return;
+    const ch=frameOwner(f);
+    if(ch?.kind==='duo'){
+      const m=ch.duoMeta;
+      if(!m)throw new Error('Нет исходников дуэта.');
+      const opposite=side==='A'?'B':'A';
+      if(f.image===m['ref'+opposite])throw new Error('Это исходник другого участника. Выберите референс '+opposite+'.');
+      if(f.image!==m['ref'+side]&&!confirm('Использовать этот кадр как референс только участника '+side+'? Для точности лучше отдельный портрет.'))return;
+      await applyCharacterToStudio(ch);
+      if(f.image===m['ref'+side])return;
+      const member=findChar(m['char'+side+'Id']);setDuoReference(side,f.image,member?.kind==='solo'?member:null);
+      state['duoName'+side]=m['name'+side]||'';
+      if(side==='B')state.charDescB=m.descB||'';else{state.charDesc=m.descA||'';$('charDescInput').value=state.charDesc;syncDescriptionTranslation();}
+    }else{
+      if(f.meta?.duoPair&&forceDuo&&!confirm('Этот кадр содержит двух участников. Использовать как отдельный референс '+side+'?'))return;
+      if(forceDuo&&!currentPreset().isDuo){preserveStudioFrames();state.activePresetId='duo';state.slots=normalizePresetSlots(null,currentPreset());}
+      if(currentPreset().isDuo)setDuoReference(side,f.image,ch);
+      else{state.studioDuoId='';state.duoCommonDesc='';state.refDataUrl=f.image;state.duoCharIdA=ch?.id||'';state.duoNameA=ch?.name||'';state.charDesc=ch?.desc||'';state.autoCharDesc=null;$('charDescInput').value=state.charDesc;syncDescriptionTranslation();}
+      if(ch&&!currentPreset().isDuo)state.activeCharId=ch.id;
+    }
+    renderPresets();renderStudioMeta();switchTab('studio');await refreshFrameChanges();
+  }
+  async function useFrameAsCover(payload) {
+    if(duoBusy())throw new Error('Дождитесь окончания генерации.');
+    const f=resolveFrame(payload),ch=f&&frameOwner(f);
+    if(!ch)return;
+    if(!confirm('Сделать фото обложкой карточки «'+ch.name+'»? Исходные референсы останутся.'))return;
+    ch.image=f.image;
+    if(ch.kind==='duo'){
+      ch.duoMeta={...ch.duoMeta,coverVersion:3};
+      if(state.duoDraft?.editingId===ch.id){state.duoDraft.cover=f.image;state.duoDraft.coverVersion=3;}
+    }
+    if(!ch.sections.refs.some(x=>x.image===f.image))ch.sections.refs.unshift({id:dragId('cover'),image:f.image,hint:'обложка',libraryId:f.item?.id});
+    await refreshFrameChanges();
+  }
+  function buildFrameMenu(card,media,payload,fallback={}) {
+    const wrap=document.createElement('div');wrap.className='menu-wrap';
+    const btn=document.createElement('button');btn.type='button';btn.className='menu-btn';btn.textContent='⋮';btn.setAttribute('aria-label','Действия с кадром');btn.setAttribute('aria-expanded','false');
+    const pop=document.createElement('div');pop.className='menu-popover';wrap.append(btn,pop);media.appendChild(wrap);
+    const add=(parent,label,fn,danger=false)=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(danger)b.className='danger';b.onclick=async(e)=>{e.stopPropagation();closeFrameMenus();try{await fn();}catch(err){alert(err.message||String(err));}};parent.appendChild(b);return b;};
+    const group=label=>{const d=document.createElement('details');d.className='menu-group';const sum=document.createElement('summary');sum.textContent=label;d.appendChild(sum);pop.appendChild(d);d.ontoggle=()=>{if(pop.classList.contains('open'))position();};return d;};
+    const position=()=>{const r=btn.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight;pop.style.left=Math.max(8,Math.min(r.right-w,window.innerWidth-w-8))+'px';pop.style.top=Math.max(8,Math.min(r.bottom+5,window.innerHeight-h-8))+'px';};
+    const open=()=>{if(pop.classList.contains('open')){closeFrameMenus();return;}closeFrameMenus();pop.innerHTML='';
+      const frame=resolveFrame(payload),meta=frame?.meta||fallback,owner=frame&&frameOwner(frame);
+      if(meta.prompt||meta.presetName){const info=document.createElement('div');info.className='muted';info.textContent=[meta.presetName,meta.slotTitle||meta.title,meta.provider,meta.createdAt?new Date(meta.createdAt).toLocaleString('ru-RU'):''].filter(Boolean).join(' · ');pop.appendChild(info);if(meta.prompt)add(pop,'Копировать промпт',()=>copyFrameInfo(meta,true));add(pop,'Копировать инфо',()=>copyFrameInfo(meta));}
+      if(frame){
+        add(pop,'Скачать PNG',()=>downloadFramePng(frame,payload));
+        const fav=Boolean(frame.item?.favorite||frame.meta?.favorite);
+        add(pop,fav?'★ Убрать из избранного':'☆ В избранное',()=>toggleFrameFavorite(payload));
+        const move=group('Перенести в…');
+        const sel=document.createElement('select');sel.setAttribute('aria-label','Персонаж назначения');
+        sel.innerHTML='<option value="">Выберите персонажа</option>'+state.characters.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
+        sel.value=owner?.id||findChar(state.activeCharId)?.id||'';move.appendChild(sel);
+        for(const [key,label] of Object.entries(SECTION_LABELS))add(move,label,()=>{if(duoBusy())throw new Error('Дождитесь окончания генерации.');if(!sel.value)throw new Error('Сначала выберите персонажа назначения.');return moveFrame(payload,{kind:'character',charId:sel.value,section:key});});
+        const ref=group('Использовать как референс');
+        if(owner?.kind==='duo')add(ref,'В студию (дуэт)',()=>applyCharacterToStudio(owner));
+        else add(ref,'В референс (Студия)',()=>useFrameAsReference(payload,'A',false));
+        add(ref,'В референс A',()=>useFrameAsReference(payload,'A',true));
+        add(ref,'В референс B',()=>useFrameAsReference(payload,'B',true));
+        if(owner)add(ref,'В обложку',()=>useFrameAsCover(payload));
+        if(payload.kind==='character'){add(pop,'Удалить из раздела',()=>removeFramePlacement(payload),true);add(pop,'Удалить из всех разделов',()=>removeFramePlacement(payload,true),true);}
+        else add(pop,payload.kind==='slot'?'Очистить слот':'Удалить из Библиотеки',()=>removeFramePlacement(payload),true);
+      }
+      pop.classList.add('open');btn.setAttribute('aria-expanded','true');position();
+    };
+    btn.onclick=e=>{e.stopPropagation();open();};
+    pop.addEventListener('click',e=>e.stopPropagation());
+    card.addEventListener('contextmenu',e=>{if(e.target.closest('button,input,select,textarea,.menu-popover'))return;e.preventDefault();open();});
+  }
+
   function renderResultsGrid() {
     const p = currentPreset();
     renderDuoControls();
@@ -1095,25 +1247,7 @@
       media.className = 'slot-media';
       media.innerHTML = `<span class="slot-index">#${i + 1}</span>`;
 
-      const menuWrap = document.createElement('div');
-      menuWrap.className = 'menu-wrap';
-      const menuBtn = document.createElement('button');
-      menuBtn.type = 'button'; menuBtn.className = 'menu-btn'; menuBtn.textContent = '⋮';
-      const pop = document.createElement('div');
-      pop.className = 'menu-popover';
-      const m = slot.meta || { presetName: p.name, slotIndex: i + 1, slotTitle: shot.title, provider: state.auth.provider, createdAt: null, prompt: shot.prompt };
-      pop.innerHTML = `
-        <div style="font-weight:700;font-size:12px;">Информация о кадре</div>
-        <div class="muted">Пресет: <b>${escapeHtml(m.presetName)}</b></div>
-        <div class="muted">Слот: <b>#${escapeHtml(m.slotIndex)} — ${escapeHtml(m.slotTitle)}</b></div>
-        <div class="muted">Провайдер: ${escapeHtml(m.provider)}</div>
-        <div class="muted">Время: ${m.createdAt ? new Date(m.createdAt).toLocaleString('ru-RU') : 'ещё не сгенерирован'}</div>
-        <button type="button" class="copy-p-btn" style="margin-top:4px;font-size:11px;">Копировать промпт</button>
-      `;
-      pop.querySelector('.copy-p-btn').onclick = () => { navigator.clipboard?.writeText(m.prompt || shot.prompt); pop.classList.remove('open'); };
-      menuBtn.onclick = (e) => { e.stopPropagation(); document.querySelectorAll('.menu-popover.open').forEach(x => { if (x !== pop) x.classList.remove('open'); }); pop.classList.toggle('open'); };
-      menuWrap.append(menuBtn, pop);
-      media.appendChild(menuWrap);
+      buildFrameMenu(card,media,{kind:'slot',index:i},slot.meta||{presetName:p.name,slotIndex:i+1,slotTitle:shot.title,provider:state.auth.provider,prompt:shot.prompt});
 
       if (slot.image) {
         const img = document.createElement('img');
@@ -1160,26 +1294,7 @@
       impBtn.disabled = slot.status === 'loading' || $('generateSeriesBtn').disabled;
       impBtn.onclick = () => importToSlot(i);
 
-      const dlBtn = document.createElement('button');
-      dlBtn.type = 'button'; dlBtn.textContent = 'Скачать';
-      dlBtn.disabled = !slot.image;
-      dlBtn.onclick = () => downloadDataUrl(slot.image, `${p.id}_slot${i + 1}.png`);
-
-      const favBtn = document.createElement('button');
-      favBtn.type = 'button';
-      const isFav = Boolean(slot.meta?.favorite);
-      favBtn.className = isFav ? 'fav-on' : '';
-      favBtn.textContent = isFav ? '★ В избранном' : '☆ Избранное';
-      favBtn.disabled = !slot.image;
-      favBtn.onclick = async () => {
-        slot.meta = { ...(slot.meta || { presetName: p.name, slotIndex: i + 1, slotTitle: shot.title, provider: state.auth.provider }), favorite: !isFav };
-        const libItem = state.library.find(x => x.image === slot.image);
-        if (libItem) { libItem.favorite = slot.meta.favorite; if (findChar(libItem.characterId)?.kind==='duo')syncDuoFavorite(libItem); else if(libItem.characterId)attachItemToCharacter(libItem,libItem.characterId); }
-        renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
-        await persistAppState();
-      };
-
-      actions.append(regenBtn, impBtn, dlBtn, favBtn);
+      actions.append(regenBtn, impBtn);
       body.append(picker, actions);
       card.append(media, body);
       bindCardDrag(card, slot.image && slot.status !== 'loading' ? {kind:'slot',index:i} : null, {kind:'slot',index:i});
@@ -1657,38 +1772,18 @@
         $('selectedCount').textContent = `Выбрано: ${state.selectedLibIds.length}`;
       };
 
-      const menuWrap = document.createElement('div');
-      menuWrap.className = 'menu-wrap';
-      const mBtn = document.createElement('button'); mBtn.type = 'button'; mBtn.className = 'menu-btn'; mBtn.textContent = '⋮';
-      const pop = document.createElement('div'); pop.className = 'menu-popover';
-      pop.innerHTML = `
-        <div style="font-weight:700;font-size:12px;">Информация о кадре</div>
-        <div class="muted">Пресет: <b>${escapeHtml(item.presetName || '—')}</b></div>
-        <div class="muted">Слот: <b>#${escapeHtml(item.slotIndex || '—')} — ${escapeHtml(item.slotTitle || item.title || '')}</b></div>
-        <div class="muted">Провайдер: ${escapeHtml(item.provider || '—')}</div>
-        <div class="muted">Время: ${item.createdAt ? new Date(item.createdAt).toLocaleString('ru-RU') : '—'}</div>
-      `;
-      mBtn.onclick = (e) => { e.stopPropagation(); document.querySelectorAll('.menu-popover.open').forEach(x => { if (x !== pop) x.classList.remove('open'); }); pop.classList.toggle('open'); };
-      menuWrap.append(mBtn, pop);
+      buildFrameMenu(card,media,{kind:'library',id:item.id},item);
 
       const img = document.createElement('img'); img.src = item.image; img.alt = item.title || '';
       img.onclick = () => openLightbox(`${item.presetName || ''} · ${item.slotTitle || item.title || ''}`, item.image);
-      media.append(chk, menuWrap, img);
+      media.append(chk, img);
 
       const body = document.createElement('div'); body.className = 'slot-body';
       const picker = makeCharPicker(item.characterId || '', async (cid) => {
         attachItemToCharacter(item, cid);
         renderCharactersList(); renderCharEditor(); await persistAppState();
       });
-      const actions = document.createElement('div'); actions.className = 'slot-actions';
-      const favBtn = document.createElement('button'); favBtn.type = 'button';
-      favBtn.className = item.favorite ? 'fav-on' : '';
-      favBtn.textContent = item.favorite ? '★' : '☆';
-      favBtn.onclick = async () => { item.favorite = !item.favorite; syncDuoFavorite(item);renderLibrary();renderCharactersList();renderCharEditor();await persistAppState(); };
-      const dlBtn = document.createElement('button'); dlBtn.type = 'button'; dlBtn.textContent = 'Скачать';
-      dlBtn.onclick = () => downloadDataUrl(item.image, `${item.id}.png`);
-      actions.append(favBtn, dlBtn);
-      body.append(picker, actions);
+      body.append(picker);
       card.append(media, body);
       bindCardDrag(card, {kind:'library',id:item.id}, {kind:'library',id:item.id});
       grid.appendChild(card);
@@ -1749,7 +1844,7 @@
     }
     $('duoCommonDescInput').value=d.commonDesc||'';
     setDuoEditorPreview('duoCoverImg','duoCoverPreview',d.cover);
-    $('duoEditorStatus').textContent=d.cover?(d.coverVersion===2?'Обложка готова. Сохраните дуэт.':'Обложка старого формата. Нажмите «Собрать обложку A|B» и сохраните дуэт.'):'Выберите двух разных персонажей или загрузите два фото.';
+    $('duoEditorStatus').textContent=d.cover?((d.coverVersion===2||d.coverVersion===3)?'Обложка готова. Сохраните дуэт.':'Обложка старого формата. Нажмите «Собрать обложку A|B» и сохраните дуэт.'):'Выберите двух разных персонажей или загрузите два фото.';
     updateDuoDraftSummary();
   }
   async function buildDuoRecordFromDraft(d=state.duoDraft) {
@@ -1761,9 +1856,9 @@
     const nameA=d.nameA.trim()||a?.name||'Персонаж A',nameB=d.nameB.trim()||b?.name||'Персонаж B';
     const name=d.title.trim()||duoDefaultName(nameA,nameB);
     const descA=cleanDesc(d.descA),descB=cleanDesc(d.descB),commonDesc=cleanDesc(d.commonDesc),sharedAnchorEn=getDuoSharedAnchors(d);
-    const cover=await buildDuoCover(refA,refB);
+    const cover=d.coverVersion===3&&d.cover?d.cover:await buildDuoCover(refA,refB);
     const prev=d.editingId==='new_duo'?null:findChar(d.editingId);
-    const rec=normalizeCharacter({id:prev?.id,kind:'duo',name,desc:draftCombined({descA,descB,commonDesc}),image:cover,duoMeta:{charAId:a?.id||'',charBId:b?.id||'',nameA,nameB,descA,descB,refA,refB,commonDesc:sharedAnchorEn,sharedAnchorEn,coverVersion:2},sections:prev?.sections});
+    const rec=normalizeCharacter({id:prev?.id,kind:'duo',name,desc:draftCombined({descA,descB,commonDesc}),image:cover,duoMeta:{charAId:a?.id||'',charBId:b?.id||'',nameA,nameB,descA,descB,refA,refB,commonDesc:sharedAnchorEn,sharedAnchorEn,coverVersion:d.coverVersion===3&&d.cover?3:2},sections:prev?.sections});
     // Copy sections and retain all user images. Cover is unique and automatic.
     rec.sections={...rec.sections,refs:[...rec.sections.refs]};
     const coverIndex=prev?rec.sections.refs.findIndex(x=>x.image===prev.image&&['обложка','обложка A|B'].includes(x.hint)):-1;
@@ -1809,7 +1904,7 @@
     if(!ch){$('charPhotosGrid').innerHTML='<div class="muted">'+(isDuo?'Сохраните дуэт, чтобы накапливать съёмки.':'Заполните имя и нажмите «Сохранить персонажа».')+'</div>';return;}
     document.querySelectorAll('#charSectionPills .chip').forEach(b => b.classList.toggle('active', b.dataset.csec === state.activeCharSection));
     $('refHintsBox').classList.toggle('hidden', state.activeCharSection !== 'refs');
-    $('charActiveHintLabel').textContent = `Раздел: ${state.activeCharSection} · Подсказка: ${state.activeRefHint}`;
+    $('charActiveHintLabel').textContent = `Раздел: ${SECTION_LABELS[state.activeCharSection]}${state.activeCharSection==='refs'?' · Подсказка: '+state.activeRefHint:''}`;
 
     const photos = ch.sections[state.activeCharSection] || [];
     const grid = $('charPhotosGrid');
@@ -1819,10 +1914,12 @@
       card.innerHTML = `<div class="slot-media"><img src="${escapeHtml(ph.image)}" alt="${escapeHtml(ph.hint || '')}"/></div><div class="slot-body"><div class="muted">${escapeHtml(ph.hint || 'без пометки')}</div><div class="slot-actions"><button type="button">В референс</button><button type="button">Удалить</button></div></div>`;
       card.querySelector('img').onclick = () => openLightbox(`${ch.name} — ${ph.hint || ''}`, ph.image);
       const [useBtn, delBtn] = card.querySelectorAll('button');
+      delBtn.remove();
       useBtn.textContent=ch.kind==='duo'?'В студию (дуэт)':'В референс';
-      useBtn.onclick = () => { if(ch.kind==='duo'){applyCharacterToStudio(ch).catch(e=>alert(e.message));return;}if(duoBusy())return alert('Дождитесь окончания генерации.'); state.studioDuoId='';state.duoCommonDesc='';state.refDataUrl = ph.image; state.duoCharIdA=ch.id;state.duoNameA=ch.name; state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; syncDescriptionTranslation(); renderRefPreview(); switchTab('studio'); };
-      delBtn.onclick = async () => { photos.splice(idx, 1); renderCharEditor(); renderCharactersList(); await persistAppState(); };
       const address = {kind:'character',charId:ch.id,section:state.activeCharSection};
+      const payload={...address,id:ph.id};
+      useBtn.onclick=()=> (ch.kind==='duo'?applyCharacterToStudio(ch):useFrameAsReference(payload)).catch(e=>alert(e.message));
+      buildFrameMenu(card,card.querySelector('.slot-media'),payload);
       bindCardDrag(card,{...address,id:ph.id},{...address,beforeId:ph.id});
       grid.appendChild(card);
     });
@@ -1893,6 +1990,7 @@
 
   function openLightbox(title, src) { $('lightboxTitle').textContent = title; $('lightboxImg').src = src; $('lightboxModal').classList.add('open'); }
   function switchTab(tab) {
+    closeFrameMenus();
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     $('tab-studio').classList.toggle('hidden', tab !== 'studio');
     $('tab-library').classList.toggle('hidden', tab !== 'library');
@@ -1911,7 +2009,10 @@
     } catch (e) { if (!silent) alert('Не удалось проверить обновления: ' + e.message); }
   }
 
-  document.addEventListener('click', () => document.querySelectorAll('.menu-popover.open').forEach(p => p.classList.remove('open')));
+  document.addEventListener('click', () => closeFrameMenus());
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeFrameMenus();});
+  window.addEventListener('resize',()=>closeFrameMenus());
+  document.addEventListener('scroll',e=>{if(!e.target.closest?.('.menu-popover'))closeFrameMenus();},true);
   document.querySelectorAll('.tabs button').forEach(b => {
     b.onclick = () => switchTab(b.dataset.tab);
     bindDropZone(b,{kind:'tab',tab:b.dataset.tab},true);
@@ -2104,7 +2205,7 @@
     renderPresets();renderStudioMeta();renderResultsGrid();renderLibrary();renderCharactersList();switchTab('studio');await persistAppState();
   }
   $('useCharInStudioBtn').onclick=()=>{const ch=findChar(state.activeCharId);if(ch)applyCharacterToStudio(ch).catch(e=>alert(e.message));else alert('Сначала сохраните карточку.');};
-  document.querySelectorAll('#charSectionPills .chip').forEach(b => b.onclick = () => { state.activeCharSection = b.dataset.csec; renderCharEditor(); });
+  document.querySelectorAll('#charSectionPills .chip').forEach(b => b.onclick = () => { state.activeCharSection = b.dataset.csec; renderCharEditor(); persistAppState(); });
   document.querySelectorAll('#refHintsBox .chip').forEach(b => b.onclick = () => { state.activeRefHint = b.dataset.hint; renderCharEditor(); });
   $('addCharPhotosBtn').onclick = () => $('charPhotosInput').click();
   $('charPhotosInput').onchange = async () => {
