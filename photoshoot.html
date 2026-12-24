@@ -103,7 +103,11 @@
       aspect-ratio: 1/1; background: #0c0f17; display: flex; align-items: center; justify-content: center;
       padding: 12px; text-align: center; position: relative;
     }
-    .slot-media img { width: 100%; height: 100%; object-fit: cover; cursor: pointer; }
+    .slot-media:has(> img) { padding: 0; overflow: hidden; }
+    .slot-media img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; cursor: pointer; }
+    .frame-hover-preview { position:fixed; z-index:65; pointer-events:none; padding:0; border:1px solid var(--border); border-radius:12px; background:#0b0d13; box-shadow:0 20px 50px rgba(0,0,0,.75); overflow:hidden; }
+    .frame-hover-preview img { width:100%; height:100%; display:block; object-fit:contain; }
+    .frame-hover-preview[hidden] { display:none !important; }
     .slot-index {
       position: absolute; top: 8px; left: 8px; background: rgba(11, 13, 19, .85);
       border: 1px solid var(--border); border-radius: 8px; padding: 2px 7px; font-size: 11px; font-weight: 700;
@@ -193,7 +197,7 @@
     .wd-preview-list{max-height:340px;overflow:auto}
     .wd-status{font-size:12px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
     .wd-result-media{aspect-ratio:3/4;padding:0!important}
-    .wd-result-media img{object-fit:contain!important}
+    .wd-result-media img{object-fit:cover!important;object-position:center top}
     .wd-result-media .wd-progress{position:absolute;bottom:0;left:0;right:0;padding:8px;background:#0b0d13dc;font-size:12px}
     .wd-edit-panel{display:flex;flex-direction:column;gap:8px;padding:8px;border:1px solid var(--border);border-radius:10px}
 
@@ -205,7 +209,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.24-15</span>
+        <span class="badge" id="versionBadge">v2026.12.24-16</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -446,7 +450,7 @@
     <div class="topbar-row"><h3>Библиотека одежды <span class="badge" id="wdCatalogCount">0</span></h3><button id="wdCloseDrawer" class="primary" type="button">Готово (<span id="wdDrawerCount">0</span>/5)</button></div>
     <input id="wdSearch" type="search" placeholder="Поиск по названию или категории">
     <div class="hint-chips" id="wdCategories"></div>
-    <div class="actions"><button id="wdUploadItems" type="button">+ Фото</button><button id="wdUploadFolder" type="button">+ Папка</button><button id="wdControlImport" type="button">CONTROL · ZIP</button></div>
+    <div class="actions"><button id="wdUploadItems" type="button">+ Фото</button><button id="wdUploadFolder" type="button">+ Папка</button><button id="wdControlImport" type="button">Импорт ZIP</button></div>
     <input id="wdItemsFile" type="file" accept="image/*" multiple class="hidden">
     <input id="wdFolderFile" type="file" webkitdirectory directory multiple class="hidden">
     <input id="wdZipFile" type="file" accept=".zip,application/zip" class="hidden">
@@ -478,7 +482,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.24-15';
+  const APP_VERSION = 'v2026.12.24-16';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -1014,9 +1018,8 @@
   }
   function resolveFrame(payload) {
     if(payload.kind==='wardrobeSlot'){
-      if(wd.busy)return null;
       const slot=wd.slots[payload.index];if(!slot?.image||slot.status==='loading')return null;
-      const item=state.library.find(x=>x.id===slot.meta?.libraryId);
+      const item=state.library.find(x=>x.id===slot.meta?.libraryId)||state.library.find(x=>x.image===slot.image&&x.presetId==='wardrobe'&&x.slotIndex===slot.meta?.slotIndex);
       return {image:slot.image,item,meta:slot.meta||{},slot};
     }
     if (payload.kind === 'slot') {
@@ -1090,7 +1093,7 @@
       entry = { id: dragId('ph'), image: frame.image, hint: item.title || item.slotTitle || 'кадр' };
     }
     entry.libraryId = item.id;
-    for(const key of ['prompt','presetId','presetName','slotIndex','slotTitle','provider','createdAt','duoPair'])if(item[key]!=null&&entry[key]==null)entry[key]=item[key];
+    for(const key of ['prompt','presetId','presetName','slotIndex','slotTitle','provider','createdAt','duoPair','wardrobe','descriptionEn','descriptionRu'])if(item[key]!=null&&entry[key]==null)entry[key]=item[key];
     // Remove the source entry and the duplicate target only, keeping other placements.
     if (frame.ph && frame.section !== destination) {
       const from = frame.section.indexOf(frame.ph);
@@ -1171,7 +1174,41 @@
   }
 
 
+  // A fixed portal avoids clipped previews inside rounded cards and never captures input.
+  let frameHoverSource=null,frameHoverTimer=null,frameHoverPortal=null;
+  function hideFrameHover(){
+    clearTimeout(frameHoverTimer);frameHoverTimer=null;frameHoverSource=null;
+    if(frameHoverPortal)frameHoverPortal.hidden=true;
+  }
+  function showFrameHover(img){
+    if(frameHoverSource!==img||!img.isConnected||!img.naturalWidth||document.querySelector('.menu-popover.open')||$('lightboxModal').classList.contains('open'))return;
+    if(!frameHoverPortal){
+      frameHoverPortal=document.createElement('div');frameHoverPortal.className='frame-hover-preview';frameHoverPortal.setAttribute('aria-hidden','true');
+      const preview=document.createElement('img');preview.alt='';frameHoverPortal.append(preview);document.body.append(frameHoverPortal);
+    }
+    const rect=img.getBoundingClientRect(),vw=window.innerWidth,vh=window.innerHeight;
+    const maxW=Math.max(1,Math.min(vw-24,Math.max(420,rect.width*1.65))),maxH=Math.max(1,Math.min(vh-24,Math.max(420,rect.height*1.65)));
+    const scale=Math.min(maxW/img.naturalWidth,maxH/img.naturalHeight);
+    const w=Math.round(img.naturalWidth*scale),h=Math.round(img.naturalHeight*scale);
+    let x=rect.right+12;if(x+w>vw-12)x=rect.left-w-12;
+    if(x<12)x=rect.left+(rect.width-w)/2;
+    x=Math.max(12,Math.min(vw-w-12,x));
+    const y=Math.max(12,Math.min(vh-h-12,rect.top+(rect.height-h)/2));
+    Object.assign(frameHoverPortal.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
+    frameHoverPortal.firstElementChild.src=img.currentSrc||img.src;frameHoverPortal.hidden=false;
+  }
+  document.addEventListener('pointerover',e=>{
+    if(e.pointerType!=='mouse'||!window.matchMedia('(hover: hover) and (pointer: fine)').matches)return;
+    const img=e.target.closest?.('.slot-media > img');
+    if(!img||document.querySelector('.menu-popover.open')||e.relatedTarget===img||frameHoverSource===img)return;
+    hideFrameHover();frameHoverSource=img;frameHoverTimer=setTimeout(()=>showFrameHover(img),180);
+  });
+  document.addEventListener('pointerout',e=>{if(e.target===frameHoverSource&&e.relatedTarget!==frameHoverSource)hideFrameHover();});
+  document.addEventListener('dragstart',hideFrameHover);
+  document.addEventListener('pointerdown',hideFrameHover);
+  window.addEventListener('blur',hideFrameHover);
   function closeFrameMenus(except=null) {
+    hideFrameHover();
     document.querySelectorAll('.menu-popover.open').forEach(p=>{if(p!==except){p.classList.remove('open');p.previousElementSibling?.setAttribute('aria-expanded','false');}});
   }
   function frameOwner(frame) {
@@ -1282,6 +1319,22 @@
     if(!ch.sections.refs.some(x=>x.image===f.image))ch.sections.refs.unshift({id:dragId('cover'),image:f.image,hint:'обложка',libraryId:f.item?.id});
     await refreshFrameChanges();
   }
+  async function assignFrameCharacter(payload,charId){
+    if(duoBusy())throw new Error('Дождитесь окончания генерации в Студии.');
+    const f=resolveFrame(payload),ch=findChar(charId);
+    if(!f||!ch)throw new Error('Выберите персонажа и готовый кадр.');
+    if(f.meta?.wardrobe&&ch.kind==='duo')throw new Error('Для кадра Гардеробной выберите одиночного персонажа.');
+    const oldChar=state.activeCharId,oldSection=state.activeCharSection;
+    const isWardrobe=Boolean(f.meta?.wardrobe)||payload.kind==='wardrobeSlot';
+    const section=isWardrobe?'wardrobe':'shoots';
+    placeInCharacter(f,{kind:'character',charId,section});
+    const item=f.item;
+    if(item?.favorite&&!ch.sections.favorites.some(x=>x.libraryId===item.id||x.image===f.image)){
+      ch.sections.favorites.unshift({...item,id:dragId('fav'),libraryId:item.id,hint:item.slotTitle||item.title||'Кадр'});
+    }
+    state.activeCharId=oldChar;state.activeCharSection=oldSection;
+    await refreshFrameChanges();
+  }
   function buildFrameMenu(card,media,payload,fallback={}) {
     const wrap=document.createElement('div');wrap.className='menu-wrap';
     const btn=document.createElement('button');btn.type='button';btn.className='menu-btn';btn.textContent='⋮';btn.setAttribute('aria-label','Действия с кадром');btn.setAttribute('aria-expanded','false');
@@ -1294,7 +1347,14 @@
       if(meta.prompt||meta.presetName){const info=document.createElement('div');info.className='muted';info.textContent=[meta.presetName,meta.slotTitle||meta.title,meta.provider,meta.createdAt?new Date(meta.createdAt).toLocaleString('ru-RU'):''].filter(Boolean).join(' · ');pop.appendChild(info);if(meta.prompt)add(pop,'Копировать промпт',()=>copyFrameInfo(meta,true));add(pop,'Копировать инфо',()=>copyFrameInfo(meta));}
       if(frame){
         add(pop,'Скачать PNG',()=>downloadFramePng(frame,payload));
-        const fav=Boolean(frame.item?.favorite||frame.meta?.favorite);
+        if(payload.kind!=='character'){
+          const assign=group('Закрепить за персонажем');
+          const target=document.createElement('select');target.setAttribute('aria-label','Закрепить за персонажем');
+          target.innerHTML='<option value="">Выберите персонажа</option>'+state.characters.filter(c=>!frame.meta?.wardrobe||c.kind!=='duo').map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
+          target.value=owner?.id||(payload.kind==='wardrobeSlot'?wd.personId:state.activeCharId)||'';
+          assign.appendChild(target);add(assign,'Закрепить',()=>assignFrameCharacter(payload,target.value));
+        }
+        const fav=Boolean(frame.item?.favorite??frame.meta?.favorite);
         add(pop,fav?'★ Убрать из избранного':'☆ В избранное',()=>toggleFrameFavorite(payload));
         const move=group('Перенести в…');
         const sel=document.createElement('select');sel.setAttribute('aria-label','Персонаж назначения');
@@ -1308,7 +1368,10 @@
         add(ref,'В референс B',()=>useFrameAsReference(payload,'B',true));
         if(owner)add(ref,'В обложку',()=>useFrameAsCover(payload));
         if(payload.kind==='character'){add(pop,'Удалить из раздела',()=>removeFramePlacement(payload),true);add(pop,'Удалить из всех разделов',()=>removeFramePlacement(payload,true),true);}
-        else add(pop,['slot','wardrobeSlot'].includes(payload.kind)?'Очистить слот':'Удалить из Библиотеки',()=>removeFramePlacement(payload),true);
+        else {
+          const del=add(pop,['slot','wardrobeSlot'].includes(payload.kind)?'🗑 Удалить кадр из слота':'🗑 Удалить из Библиотеки',()=>removeFramePlacement(payload),true);
+          if(payload.kind==='wardrobeSlot'&&(wd.busy||frame.slot?.pendingTask)){del.disabled=true;del.title='Дождитесь завершения генерации или сохранённого задания.';}
+        }
       }
       pop.classList.add('open');btn.setAttribute('aria-expanded','true');position();
     };
@@ -1318,6 +1381,7 @@
   }
 
   function renderResultsGrid() {
+    hideFrameHover();
     const p = currentPreset();
     renderDuoControls();
     const grid = $('resultsGrid');
@@ -1828,6 +1892,7 @@
   }
 
   function renderLibrary() {
+    hideFrameHover();
     $('libCount').textContent = String(state.library.length);
     const cf = $('libCharFilter');
     cf.innerHTML = `<option value="">Все персонажи</option>` + state.characters.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === state.libCharFilter ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
@@ -1970,6 +2035,7 @@
     }finally{btn.disabled=false;}
   }
   function renderCharEditor() {
+    hideFrameHover();
     const ch = findChar(state.activeCharId);
     const isDuo=ch?.kind==='duo'||(!ch&&state.duoDraft?.editingId==='new_duo');
     $('duoEditorBox').classList.toggle('hidden',!isDuo);
@@ -2073,7 +2139,7 @@
     }
   }
 
-  function openLightbox(title, src) { $('lightboxTitle').textContent = title; $('lightboxImg').src = src; $('lightboxModal').classList.add('open'); }
+  function openLightbox(title, src) { hideFrameHover(); $('lightboxTitle').textContent = title; $('lightboxImg').src = src; $('lightboxModal').classList.add('open'); }
   function switchTab(tab) {
     closeFrameMenus();
     if(tab!=='wardrobe'&&!$('wdDrawer').classList.contains('hidden'))wdOpenDrawer(false);
@@ -2357,6 +2423,7 @@
   ];
   const WD_PRESET={id:'wardrobe',name:'Гардеробная',shots:WD_SHOTS,isWardrobe:true};
   const WARDROBE_IDENTITY_LOCK="VIRTUAL TRY-ON. Preserve the person's exact face, hair, age, body proportions and skin tone from the person reference. Clothing and accessory references are garments only. Replace the corresponding original clothes with selected garments. Preserve their cut, silhouette, material, color, patterns, seams, logos and accessories. Adapt fit naturally. Never transfer a clothing model's face or body. No face blending, extra people, duplicated or missing garments, collage or plastic skin. Keep this same outfit across all six shots. Follow the specific pose and camera angle for each shot.";
+  const WARDROBE_EXPRESSION_GUARD = 'Identity lock applies to facial structure, eyes, eyebrows, nose, jawline, hair, and skin tone independently of expression. Do NOT copy an open mouth, shouting, screaming, or grimace from the reference. Use a calm, relaxed, natural closed-mouth or soft neutral expression suited to each shot. Preserve exact identity and natural facial anatomy; expression may change, clothing must follow garment references.';
   const wd={items:[],selected:[],person:null,personId:'',personName:'',slots:WD_SHOTS.map(emptySlot),runSpec:null,category:'all',search:'',page:0,review:[],reviewPage:0,reviewSummary:'',ready:false,busy:false,importing:false,dbPromise:null,thumbURLs:new Map(),reviewURLs:new Map(),renderToken:0};
   const WD_PAGE=60;
   function wdStatus(text){$('wdStatus').textContent=text;}
@@ -2458,7 +2525,7 @@
       const edit=document.createElement('button');edit.type='button';edit.textContent='⋮';edit.className='wd-edit';edit.disabled=wdIsBusy();edit.setAttribute('aria-label','Редактировать '+item.name);edit.onclick=()=>wdEditItem(item.id);wrap.append(edit);grid.append(wrap);
       wdThumbURL(item).then(u=>{if(token===wd.renderToken&&u)im.src=u;}).catch(()=>{});
     }
-    if(!list.length){const p=document.createElement('p');p.className='muted';p.textContent='Нет вещей. Добавьте фото, папку или архив CONTROL.';grid.append(p);}
+    if(!list.length){const p=document.createElement('p');p.className='muted';p.textContent='Здесь хранится библиотека одежды на этом устройстве. Добавьте фото, папку или ZIP-архив.';grid.append(p);}
     wdSyncControls();
   }
   async function wdSaveItemEdit(id,name,category){
@@ -2641,7 +2708,7 @@
   }
   function buildWardrobePrompt(shot,spec,prepared){
     const garmentText=spec.garments.map((g,i)=>'GARMENT '+(i+1)+': '+g.name+' ('+(WD_CATEGORIES[g.category]||'clothing')+(g.subcategory?', '+g.subcategory:'')+').').join(' ');
-    return [WARDROBE_IDENTITY_LOCK,prepared.map,garmentText,shot.prompt,ANTI_UNCANNY_PROMPT,'One realistic photograph, not a diptych or collage.'].join(' ');
+    return [WARDROBE_IDENTITY_LOCK,WARDROBE_EXPRESSION_GUARD,prepared.map,garmentText,shot.prompt,ANTI_UNCANNY_PROMPT,'One realistic photograph, not a diptych or collage.'].join(' ');
   }
   async function wdRetry(action,onRetry,allowRate=false){
     const delays=[800,1800];for(let i=0;;i++){try{return await action();}catch(e){if(i>=delays.length||!(e.retryableNetwork||e.httpStatus>=500&&e.httpStatus<=599||allowRate&&e.httpStatus===429))throw e;onRetry?.(i+2);await waitMs(Math.max(delays[i],(e.retryAfter||0)*1000));}}
@@ -2693,6 +2760,7 @@
     throw new Error('Неизвестный формат референсов.');
   }
   function wdRenderResults(){
+    hideFrameHover();
     const grid=$('wdResults');grid.replaceChildren();
     for(let i=0;i<WD_SHOTS.length;i++){
       const shot=WD_SHOTS[i],slot=wd.slots[i]||emptySlot(),card=document.createElement('div');card.className='slot';
