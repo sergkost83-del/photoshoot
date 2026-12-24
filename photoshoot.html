@@ -170,7 +170,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.24-12</span>
+        <span class="badge" id="versionBadge">v2026.12.24-13</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -352,10 +352,11 @@
 <div style="min-width:0;"><label class="muted">Участник B (справа)</label><div id="duoPickBWrap"></div><input id="duoEditNameB" placeholder="Имя B" style="margin-top:6px;width:100%;" /><button id="duoUploadBBtn" type="button" style="margin-top:6px;width:100%;">Своё фото B</button><input id="duoFileBInput" type="file" accept="image/*" class="hidden" /><div class="ref-preview" id="duoEditPreviewB" style="margin-top:6px;"><img id="duoEditImgB" class="hidden" alt="Фото B"><span class="muted">Фото B</span></div><textarea id="duoDescBInput" rows="3" placeholder="Описание B (EN)..." style="margin-top:6px;width:100%;"></textarea></div>
         </div>
         <label class="muted" for="duoCommonDescInput">Общие якоря дуэта (EN)</label>
-        <textarea id="duoCommonDescInput" rows="2" placeholder="По желанию: общий стиль, контраст образов..."></textarea>
+        <textarea id="duoCommonDescInput" rows="4" placeholder="Если пусто, подставятся общие якоря по умолчанию."></textarea>
+        <button id="duoDefaultAnchorsBtn" type="button">Вернуть стандартные якоря</button>
         <div class="muted" id="duoCombinedDesc"></div>
         <button id="duoRebuildCoverBtn" type="button">Собрать обложку A|B</button>
-        <div class="ref-preview" id="duoCoverPreview"><img id="duoCoverImg" class="hidden" alt="Обложка дуэта A|B"><span class="muted">Обложка появится после сборки</span></div>
+        <div class="ref-preview" id="duoCoverPreview" style="aspect-ratio:1/1;max-width:420px;align-self:center;"><img id="duoCoverImg" class="hidden" alt="Обложка дуэта A|B"><span class="muted">Обложка появится после сборки</span></div>
         <div class="muted" id="duoEditorStatus">Выберите двух разных персонажей или загрузите два фото.</div>
       </div>
 
@@ -398,7 +399,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.24-12';
+  const APP_VERSION = 'v2026.12.24-13';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -406,6 +407,7 @@
 
   const IDENTITY_LOCK_PROMPT =
     'IDENTITY LOCK: Using the uploaded reference image directly, preserve the exact same person — identical facial structure, eyes, eyebrows, nose, lips, jawline, skin tone, hairline, hairstyle, body proportions, and outfit. Do not change ethnicity, age, or facial geometry.';
+  const DEFAULT_DUO_SHARED_ANCHORS = "unified lighting, consistent color grading, shared environment, contrasting styling, distinct silhouettes, natural chemistry, no merged limbs, no swapped faces, realistic skin pores";
   const DUO_IDENTITY_LOCK =
     'DUO IDENTITY LOCK: The uploaded reference image is a side-by-side diptych. LEFT half = Subject A. RIGHT half = Subject B. Keep both people strictly separate with their exact faces, hair, body proportions, and outfits. NEVER swap, blend, or merge faces between Subject A and Subject B.';
   const DUO_SCENE_LOCK = 'Generate exactly two distinct people together in ONE continuous scene, not a diptych, split screen, collage or two separate portraits. Match each person independently to their own half: face geometry, skin tone, apparent age, hairstyle, body proportions, relative height where visible, clothing and identity markers. Never duplicate a subject or apply one person’s description to the other. Output placement and pose follow the requested shot.';
@@ -649,7 +651,7 @@
     return {
       id: ch.id || `char_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       kind: ch.kind === 'duo' ? 'duo' : 'solo',
-      duoMeta: ch.kind==='duo' && ch.duoMeta && typeof ch.duoMeta==='object'?{...ch.duoMeta}:null,
+      duoMeta: ch.kind==='duo' && ch.duoMeta && typeof ch.duoMeta==='object'?{...ch.duoMeta,sharedAnchorEn:typeof ch.duoMeta.sharedAnchorEn==='string'?ch.duoMeta.sharedAnchorEn:(typeof ch.duoMeta.commonDesc==='string'?ch.duoMeta.commonDesc:'')}:null,
       name: ch.name || 'Без имени',
       desc: ch.desc || '',
       image: ch.image || '',
@@ -1204,7 +1206,7 @@
     return state.charDesc;
   }
 
-  function buildFullPrompt(preset, shot, hasRef, index = preset.shots.indexOf(shot), description = state.charDesc) {
+  function buildFullPrompt(preset, shot, hasRef, index = preset.shots.indexOf(shot), description = state.charDesc, duoPair=null) {
     const parts = [];
     if (preset.isDuo) {
       parts.push(DUO_IDENTITY_LOCK, DUO_SCENE_LOCK);
@@ -1219,6 +1221,7 @@
     const desc = cleanDesc(description);
     if (desc) parts.push(preset.isDuo ? desc : `Subject details: ${desc}.`);
     if (!preset.isProduct && state.antiUncanny) parts.push(ANTI_UNCANNY_PROMPT);
+    if(preset.isDuo)parts.push('DUO SHARED ANCHORS (EN): '+getDuoSharedAnchors(duoPair||currentDuoPair())+'. These are shared environment/appearance-quality hints; the shot direction and each subject identity take precedence.');
     return parts.join(' ');
   }
 
@@ -1306,9 +1309,14 @@
   function currentDuoPair() {
     const a=findChar(state.duoCharIdA),b=findChar(state.charBId),d=findChar(state.studioDuoId);
     const saved=d?.kind==='duo'&&d.duoMeta?.refA===state.refDataUrl&&d.duoMeta?.refB===state.refDataUrlB?d:null;
-    return {nameA:state.duoNameA.trim()||a?.name||'ПерсонажA',nameB:state.duoNameB.trim()||b?.name||'ПерсонажB',idA:a?.id||'',idB:b?.id||'',descA:cleanDesc(state.charDesc),descB:cleanDesc(state.charDescB),...(saved?{duoId:saved.id,duoTitle:saved.name}:{}),commonDesc:cleanDesc(state.duoCommonDesc)};
+    return {nameA:state.duoNameA.trim()||a?.name||'ПерсонажA',nameB:state.duoNameB.trim()||b?.name||'ПерсонажB',idA:a?.id||'',idB:b?.id||'',descA:cleanDesc(state.charDesc),descB:cleanDesc(state.charDescB),...(saved?{duoId:saved.id,duoTitle:saved.name}:{}),commonDesc:cleanDesc(state.duoCommonDesc),sharedAnchorEn:getDuoSharedAnchors({sharedAnchorEn:state.duoCommonDesc})};
   }
-  function duoDescription(pair) {return [pair.descA?'Subject A (LEFT reference): '+pair.descA+' .':'',pair.descB?'Subject B (RIGHT reference): '+pair.descB+' .':'',pair.commonDesc?'Shared scene guidance (must not override individual identities): '+pair.commonDesc+' .':''].filter(Boolean).join(' ');}
+  function getDuoSharedAnchors(pairOrId){
+    const source=typeof pairOrId==='string'?findChar(pairOrId)?.duoMeta:pairOrId;
+    const raw=source?.sharedAnchorEn??source?.commonDesc??'';
+    return cleanDesc(raw)||DEFAULT_DUO_SHARED_ANCHORS;
+  }
+  function duoDescription(pair) {return [pair.descA?'Subject A (LEFT reference): '+pair.descA+' .':'',pair.descB?'Subject B (RIGHT reference): '+pair.descB+' .':''].filter(Boolean).join(' ');}
   async function combineDuoReferences(srcA,srcB) {
     if (!srcA || !srcB) throw new Error('Для «Вдвоём» загрузите два референса A и B.');
     if (srcA===srcB) throw new Error('A и B должны быть разными фото персонажей.');
@@ -1322,6 +1330,25 @@
       ctx.drawImage(img,offset+(half-dw)/2,(h-dh)/2,dw,dh);
     }
     return c.toDataURL('image/jpeg',0.95);
+  }
+  function drawCoverFit(ctx,img,x,y,w,h){
+    const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+    if(!iw||!ih)throw new Error('Один из референсов повреждён.');
+    const scale=Math.max(w/iw,h/ih),dw=iw*scale,dh=ih*scale;
+    const dx=x+(w-dw)/2,dy=y+(h-dh)/2;
+    ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+    ctx.drawImage(img,dx,dy,dw,dh);ctx.restore();
+  }
+  async function buildDuoCover(urlA,urlB){
+    if(!urlA||!urlB||urlA===urlB)throw new Error('Для обложки нужны два разных фото.');
+    const [a,b]=await Promise.all([loadExportImage(urlA),loadExportImage(urlB)]);
+    const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=1024;
+    const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Canvas недоступен.');
+    ctx.fillStyle='#0b0d13';ctx.fillRect(0,0,canvas.width,canvas.height);
+    const gap=8,half=(canvas.width-gap)/2;
+    drawCoverFit(ctx,a,0,0,half,canvas.height);
+    drawCoverFit(ctx,b,half+gap,0,half,canvas.height);
+    return canvas.toDataURL('image/jpeg',0.92);
   }
   async function generateSlot(index) {
     const preset = currentPreset();
@@ -1345,7 +1372,7 @@
         refSource=await combineDuoReferences(...duoRefs);
       }
       const desc = duoPair ? duoDescription(duoPair) : await resolveCharacterDescription(preset, charId);
-      const fullPrompt = buildFullPrompt(preset, shot, Boolean(refSource), index, desc);
+      const fullPrompt = buildFullPrompt(preset, shot, Boolean(refSource), index, desc, duoPair);
       const descriptionRu = !duoPair && cleanDesc(desc) === cleanDesc(state.charDescRuSource) ? state.charDescRu : '';
       const promptFlags = { identityLock: Boolean(refSource) && (preset.isDuo||state.identityLock), antiUncanny: state.antiUncanny };
       const imgUrl = await generateImageWithRetry(fullPrompt, refSource, auth, attempt => {
@@ -1511,6 +1538,7 @@
       'DATE: '+new Date().toLocaleString('ru-RU'),
       'REFERENCE DESC (EN): '+(descEn||'Not specified'),
       'REFERENCE DESC (RU): '+(descRu||'Перевод не задан'),
+      ...(pair?['DUO SHARED ANCHORS (EN): '+getDuoSharedAnchors(pair)]:[]),
       '', '============================================================',
       '1. FRAME PROMPTS (EN + RU)', '============================================================'
     ];
@@ -1518,7 +1546,8 @@
       const slot=slots[i],meta=slot?.meta||{};
       const subject = meta.descriptionEn ?? descEn;
       const subjectRu = meta.descriptionRu ?? (cleanDesc(subject)===descEn?descRu:'');
-      const finalEn=meta.prompt || buildFullPrompt(preset,shot,Boolean(state.refDataUrl||slot?.image),i,subject);
+      const framePair=meta.duoPair||pair;
+      const finalEn=meta.prompt || buildFullPrompt(preset,shot,Boolean(state.refDataUrl||slot?.image),i,subject,framePair);
       const sourceShot=(PRESETS.find(p=>p.id===meta.presetId)?.shots||[]).find(sh=>sh.title===meta.slotTitle)||shot;
       const identity=meta.promptFlags?.identityLock ?? (!preset.isProduct && Boolean(state.refDataUrl||slot?.image) && state.identityLock);
       const realism=meta.promptFlags?.antiUncanny ?? state.antiUncanny;
@@ -1526,13 +1555,13 @@
         preset.isProduct?'Сохранить форму, комплектацию и цвет предмета.':preset.isDuo?'Сохранить внешность, пропорции и одежду каждого из двух персонажей отдельно; не смешивать лица.':identity?'Сохранить внешность, пропорции и одежду.':null,
         !preset.isProduct&&realism?'Реалистичная текстура кожи, без пластика.':null].filter(Boolean).join(' ');
       lines.push('', '['+String(i+1).padStart(2,'0')+'] '+(meta.slotTitle||shot.title),
-        'STATUS: '+(slot?.image?'EXPORTED':'NO FRAME — planned prompt'), 'EN: '+finalEn, 'RU (кратко): '+ruSummary);
+        'STATUS: '+(slot?.image?'EXPORTED':'NO FRAME — planned prompt'), 'EN: '+finalEn, ...(framePair&&getDuoSharedAnchors(framePair)!==getDuoSharedAnchors(pair)?['DUO SHARED ANCHORS (EN, frame): '+getDuoSharedAnchors(framePair)]:[]), 'RU (кратко): '+ruSummary);
     });
     const multiple=charName==='Несколько персонажей';
     const enLock=preset.isDuo?'Preserve two distinct people, Subject A ('+pair.nameA+') and Subject B ('+pair.nameB+'), keeping their own faces, bodies and outfits throughout; no identity blending, duplication or swapping. '+descEn:preset.isProduct?'Preserve the exact object, its proportions, colors and details.':multiple?'Keep each visible subject consistent with its own frame and reference.':'Strict identity, proportions and outfit lock on '+charName+(descEn?' ('+descEn+')':'')+'.';
     const ruLock=preset.isDuo?'Два отдельных персонажа: A ('+pair.nameA+') и B ('+pair.nameB+'). Внешность, пропорции, одежда каждого неизменны, без смешивания или подмены лиц.':preset.isProduct?'Сохранить форму, цвет, комплектацию и детали предмета.':multiple?'Сохранить внешность каждого персонажа по его собственному кадру и референсу.':'Жёсткое удержание внешности, пропорций и одежды '+charName+(descRu?' ('+descRu+')':'')+'.';
     lines.push('','============================================================','2. VERTICAL VIDEO SCRIPT — 10s, 9:16 (EN + RU)','============================================================',
-      'EN: 9:16, 10 seconds. '+enLock+' Real 35mm camera motion, natural textures, no morphing or plastic CGI.',
+      'EN: 9:16, 10 seconds. '+enLock+' Real 35mm camera motion, natural textures, no morphing or plastic CGI.'+(pair?' DUO SHARED ANCHORS (EN): '+getDuoSharedAnchors(pair)+'.':''),
       ...(preset.isDuo&&preset.shots.length===9?[
       '- 0.0–3.3s (Shots 01–03): Both distinct people stand together and shift to dynamic angles, preserving each identity.',
       '- 3.3–6.8s (Shots 04–06): Over-the-shoulder perspective, opposing poses and close double portrait with coherent outfits.',
@@ -1686,10 +1715,10 @@
   function blankDuoDraft(ch=null) {
     const m=ch?.duoMeta||{},nameA=m.nameA||'',nameB=m.nameB||'';
     const title=ch?.name||'';
-    return {editingId:ch?.id||'new_duo',charAId:m.charAId||'',charBId:m.charBId||'',nameA,nameB,descA:m.descA||'',descB:m.descB||'',refA:m.refA||'',refB:m.refB||'',commonDesc:m.commonDesc||'',cover:ch?.image||'',title,autoTitle:!title||title===duoDefaultName(nameA,nameB)};
+    return {editingId:ch?.id||'new_duo',charAId:m.charAId||'',charBId:m.charBId||'',nameA,nameB,descA:m.descA||'',descB:m.descB||'',refA:m.refA||'',refB:m.refB||'',commonDesc:getDuoSharedAnchors(m),cover:ch?.image||'',coverVersion:m.coverVersion||0,title,autoTitle:!title||title===duoDefaultName(nameA,nameB)};
   }
   function duoDefaultName(a,b){return (a||'Персонаж A')+' + '+(b||'Персонаж B');}
-  function draftCombined(d){return [d.descA?'LEFT: '+cleanDesc(d.descA):'',d.descB?'RIGHT: '+cleanDesc(d.descB):'',d.commonDesc?'SHARED: '+cleanDesc(d.commonDesc):''].filter(Boolean).join(' | ');}
+  function draftCombined(d){return [d.descA?'LEFT: '+cleanDesc(d.descA):'',d.descB?'RIGHT: '+cleanDesc(d.descB):'','SHARED: '+getDuoSharedAnchors(d)].filter(Boolean).join(' | ');}
   function setDuoEditorPreview(imgId,boxId,src){
     const img=$(imgId),box=$(boxId);img.classList.toggle('hidden',!src);if(src)img.src=src;else img.removeAttribute('src');box.querySelector('span')?.classList.toggle('hidden',Boolean(src));
   }
@@ -1720,7 +1749,7 @@
     }
     $('duoCommonDescInput').value=d.commonDesc||'';
     setDuoEditorPreview('duoCoverImg','duoCoverPreview',d.cover);
-    $('duoEditorStatus').textContent=d.cover?'Обложка готова. Сохраните дуэт.':'Выберите двух разных персонажей или загрузите два фото.';
+    $('duoEditorStatus').textContent=d.cover?(d.coverVersion===2?'Обложка готова. Сохраните дуэт.':'Обложка старого формата. Нажмите «Собрать обложку A|B» и сохраните дуэт.'):'Выберите двух разных персонажей или загрузите два фото.';
     updateDuoDraftSummary();
   }
   async function buildDuoRecordFromDraft(d=state.duoDraft) {
@@ -1731,12 +1760,14 @@
     if(!refA||!refB||refA===refB)throw new Error('Для дуэта нужны два разных исходных фото.');
     const nameA=d.nameA.trim()||a?.name||'Персонаж A',nameB=d.nameB.trim()||b?.name||'Персонаж B';
     const name=d.title.trim()||duoDefaultName(nameA,nameB);
-    const descA=cleanDesc(d.descA),descB=cleanDesc(d.descB),commonDesc=cleanDesc(d.commonDesc);
-    const cover=await combineDuoReferences(refA,refB);
+    const descA=cleanDesc(d.descA),descB=cleanDesc(d.descB),commonDesc=cleanDesc(d.commonDesc),sharedAnchorEn=getDuoSharedAnchors(d);
+    const cover=await buildDuoCover(refA,refB);
     const prev=d.editingId==='new_duo'?null:findChar(d.editingId);
-    const rec=normalizeCharacter({id:prev?.id,kind:'duo',name,desc:draftCombined({descA,descB,commonDesc}),image:cover,duoMeta:{charAId:a?.id||'',charBId:b?.id||'',nameA,nameB,descA,descB,refA,refB,commonDesc},sections:prev?.sections});
+    const rec=normalizeCharacter({id:prev?.id,kind:'duo',name,desc:draftCombined({descA,descB,commonDesc}),image:cover,duoMeta:{charAId:a?.id||'',charBId:b?.id||'',nameA,nameB,descA,descB,refA,refB,commonDesc:sharedAnchorEn,sharedAnchorEn,coverVersion:2},sections:prev?.sections});
     // Copy sections and retain all user images. Cover is unique and automatic.
     rec.sections={...rec.sections,refs:[...rec.sections.refs]};
+    const coverIndex=prev?rec.sections.refs.findIndex(x=>x.image===prev.image&&['обложка','обложка A|B'].includes(x.hint)):-1;
+    if(coverIndex>=0&&rec.sections.refs[coverIndex].image!==cover){rec.sections.refs[coverIndex]={...rec.sections.refs[coverIndex],image:cover,hint:'обложка A|B'};}
     if(!rec.sections.refs.some(x=>x.image===cover))rec.sections.refs.unshift({id:dragId('duo_cover'),image:cover,hint:'обложка A|B'});
     else if(!prev)rec.sections.refs=rec.sections.refs.map(x=>x.image===cover?{...x,hint:'обложка A|B'}:x);
     if(!rec.sections.refs.some(x=>x.image===refA))rec.sections.refs.push({id:dragId('duo_A'),image:refA,hint:'Референс A (LEFT)'});
@@ -1999,7 +2030,7 @@
   $('newDuoCharBtn').onclick=()=>{
     const d=blankDuoDraft();
     if(currentPreset().isDuo&&state.refDataUrl&&state.refDataUrlB){
-      const p=currentDuoPair();Object.assign(d,{charAId:p.idA,charBId:p.idB,nameA:p.nameA,nameB:p.nameB,descA:p.descA,descB:p.descB,commonDesc:p.commonDesc||'',refA:state.refDataUrl,refB:state.refDataUrlB});
+      const p=currentDuoPair();Object.assign(d,{charAId:p.idA,charBId:p.idB,nameA:p.nameA,nameB:p.nameB,descA:p.descA,descB:p.descB,commonDesc:getDuoSharedAnchors(p),refA:state.refDataUrl,refB:state.refDataUrlB});
     }
     state.activeCharId=null;state.duoDraft=d;renderCharactersList();renderCharEditor();
   };
@@ -2011,9 +2042,10 @@
     $('duoFile'+side+'Input').onchange=async()=>{const d=state.duoDraft,input=$('duoFile'+side+'Input'),f=input.files?.[0];if(!d||!f)return;try{const ref=await readRefFile(f);if(state.duoDraft!==d)return;d['ref'+side]=ref;d['char'+side+'Id']='';d['name'+side]='';d['desc'+side]='';d.cover='';renderDuoEditor();}catch(e){alert(e.message);}finally{input.value='';}};
   }
   $('duoCommonDescInput').oninput=()=>{const d=state.duoDraft;if(d){d.commonDesc=$('duoCommonDescInput').value;updateDuoDraftSummary();}};
+  $('duoDefaultAnchorsBtn').onclick=()=>{if(state.duoDraft){state.duoDraft.commonDesc=DEFAULT_DUO_SHARED_ANCHORS;$('duoCommonDescInput').value=DEFAULT_DUO_SHARED_ANCHORS;updateDuoDraftSummary();}};
   $('duoRebuildCoverBtn').onclick=async()=>{
     const d=state.duoDraft;if(!d)return;const btn=$('duoRebuildCoverBtn');btn.disabled=true;
-    try{const a=d.refA,b=d.refB;if(d.charAId&&d.charAId===d.charBId)throw new Error('Выберите два разных персонажа.');const cover=await combineDuoReferences(a,b);if(state.duoDraft===d&&d.refA===a&&d.refB===b){d.cover=cover;renderDuoEditor();}}
+    try{const a=d.refA,b=d.refB;if(d.charAId&&d.charAId===d.charBId)throw new Error('Выберите два разных персонажа.');const cover=await buildDuoCover(a,b);if(state.duoDraft===d&&d.refA===a&&d.refB===b){d.cover=cover;d.coverVersion=2;renderDuoEditor();}}
     catch(e){alert(e.message);}finally{btn.disabled=false;}
   };
 
@@ -2063,7 +2095,7 @@
       if(!alreadyLoaded){preserveStudioFrames();state.activePresetId='duo';state.slots=normalizePresetSlots(null,currentPreset());}
       state.studioDuoId=ch.id;state.activeCharId=ch.id;state.duoCharIdA=m.charAId||'';state.charBId=m.charBId||'';
       state.refDataUrl=m.refA;state.refDataUrlB=m.refB;state.duoNameA=m.nameA||'Персонаж A';state.duoNameB=m.nameB||'Персонаж B';
-      state.charDesc=m.descA||'';state.charDescB=m.descB||'';state.duoCommonDesc=m.commonDesc||'';
+      state.charDesc=m.descA||'';state.charDescB=m.descB||'';state.duoCommonDesc=getDuoSharedAnchors(m);
     }else{
       state.studioDuoId='';state.duoCommonDesc='';state.activeCharId=ch.id;
       state.refDataUrl=ch.image||ch.sections.refs[0]?.image||null;state.duoCharIdA=ch.id;state.duoNameA=ch.name;state.charDesc=ch.desc||'';
