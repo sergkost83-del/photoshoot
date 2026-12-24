@@ -170,7 +170,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.24-11</span>
+        <span class="badge" id="versionBadge">v2026.12.24-12</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -315,7 +315,7 @@
     <aside class="card">
       <div class="topbar-row">
         <h3>Персонажи</h3>
-        <button id="newCharBtn" class="primary" type="button">+ Новый</button>
+        <div class="actions"><button id="newCharBtn" class="primary" type="button">+ Новый</button><button id="newDuoCharBtn" type="button">+ Вдвоём+</button></div>
       </div>
       <div id="charactersList" style="display:flex;flex-direction:column;gap:8px;"></div>
     </aside>
@@ -336,8 +336,8 @@
           <input id="charNameInput" type="text" placeholder="Например: Крис" style="width:100%;" />
         </div>
         <div>
-          <label class="muted">Обложка-референс</label>
-          <div class="actions">
+          <label class="muted" id="soloCoverLabel">Обложка-референс</label>
+          <div class="actions" id="soloCoverActions">
             <button id="uploadCharCoverBtn" type="button">Загрузить обложку</button>
             <button id="quickDescCharBtn" type="button">Быстрое автоописание</button>
           </div>
@@ -346,6 +346,18 @@
       </div>
 
       <textarea id="charEditorDescInput" rows="3" placeholder="Краткое описание внешности без Markdown..."></textarea>
+      <div id="duoEditorBox" class="card hidden" style="padding:10px;background:#0f131d;gap:8px;">
+        <div class="row-2">
+          <div style="min-width:0;"><label class="muted">Участник A (слева)</label><div id="duoPickAWrap"></div><input id="duoEditNameA" placeholder="Имя A" style="margin-top:6px;width:100%;" /><button id="duoUploadABtn" type="button" style="margin-top:6px;width:100%;">Своё фото A</button><input id="duoFileAInput" type="file" accept="image/*" class="hidden" /><div class="ref-preview" id="duoEditPreviewA" style="margin-top:6px;"><img id="duoEditImgA" class="hidden" alt="Фото A"><span class="muted">Фото A</span></div><textarea id="duoDescAInput" rows="3" placeholder="Описание A (EN)..." style="margin-top:6px;width:100%;"></textarea></div>
+<div style="min-width:0;"><label class="muted">Участник B (справа)</label><div id="duoPickBWrap"></div><input id="duoEditNameB" placeholder="Имя B" style="margin-top:6px;width:100%;" /><button id="duoUploadBBtn" type="button" style="margin-top:6px;width:100%;">Своё фото B</button><input id="duoFileBInput" type="file" accept="image/*" class="hidden" /><div class="ref-preview" id="duoEditPreviewB" style="margin-top:6px;"><img id="duoEditImgB" class="hidden" alt="Фото B"><span class="muted">Фото B</span></div><textarea id="duoDescBInput" rows="3" placeholder="Описание B (EN)..." style="margin-top:6px;width:100%;"></textarea></div>
+        </div>
+        <label class="muted" for="duoCommonDescInput">Общие якоря дуэта (EN)</label>
+        <textarea id="duoCommonDescInput" rows="2" placeholder="По желанию: общий стиль, контраст образов..."></textarea>
+        <div class="muted" id="duoCombinedDesc"></div>
+        <button id="duoRebuildCoverBtn" type="button">Собрать обложку A|B</button>
+        <div class="ref-preview" id="duoCoverPreview"><img id="duoCoverImg" class="hidden" alt="Обложка дуэта A|B"><span class="muted">Обложка появится после сборки</span></div>
+        <div class="muted" id="duoEditorStatus">Выберите двух разных персонажей или загрузите два фото.</div>
+      </div>
 
       <div class="section-pills" id="charSectionPills">
         <button class="chip active" data-csec="refs" type="button">Референсы (основные)</button>
@@ -386,7 +398,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.24-11';
+  const APP_VERSION = 'v2026.12.24-12';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -580,6 +592,7 @@
     refDataUrl: null,
     refDataUrlB: null,
     duoCharIdA: '', charBId: '', duoNameA: '', duoNameB: '', charDescB: '', lastDuoExport: null,
+    studioDuoId: '', duoCommonDesc: '', duoDraft: null,
     charDesc: '',
     charDescRu: '',
     charDescRuSource: '',
@@ -635,6 +648,8 @@
   function normalizeCharacter(ch) {
     return {
       id: ch.id || `char_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      kind: ch.kind === 'duo' ? 'duo' : 'solo',
+      duoMeta: ch.kind==='duo' && ch.duoMeta && typeof ch.duoMeta==='object'?{...ch.duoMeta}:null,
       name: ch.name || 'Без имени',
       desc: ch.desc || '',
       image: ch.image || '',
@@ -661,7 +676,7 @@
       pins: state.pins,
       slots: state.slots.map(s => s.status === 'loading' ? { ...s, status: s.image ? 'done' : 'idle' } : s),
       refDataUrl: state.refDataUrl, refDataUrlB: state.refDataUrlB,
-      duoCharIdA: state.duoCharIdA, charBId: state.charBId, duoNameA: state.duoNameA, duoNameB: state.duoNameB, charDescB: state.charDescB, lastDuoExport: state.lastDuoExport,
+      duoCharIdA: state.duoCharIdA, charBId: state.charBId, duoNameA: state.duoNameA, duoNameB: state.duoNameB, charDescB: state.charDescB, lastDuoExport: state.lastDuoExport, studioDuoId:state.studioDuoId,duoCommonDesc:state.duoCommonDesc,
       activeCharId: state.activeCharId,
       activeCharSection: state.activeCharSection,
       library: state.library,
@@ -776,10 +791,15 @@
       state['duoName'+side] = typeof snap['duoName'+side] === 'string' ? snap['duoName'+side] : '';
     }
     state.charDescB = typeof snap.charDescB === 'string' ? snap.charDescB : '';
+    state.studioDuoId = typeof snap.studioDuoId==='string' && findChar(snap.studioDuoId)?.kind==='duo'?snap.studioDuoId:'';
+    state.duoCommonDesc=typeof snap.duoCommonDesc==='string'?snap.duoCommonDesc:'';
+    state.duoDraft=null;
     state.lastDuoExport = snap.lastDuoExport && Number.isSafeInteger(snap.lastDuoExport.number) ? snap.lastDuoExport : null;
   }
   function duoBusy() { return $('generateSeriesBtn').disabled || state.slots.some(s => s.status === 'loading'); }
   function setDuoReference(side, src, ch = null) {
+    if(ch?.kind==='duo')throw new Error('Для одного участника выберите одиночную карточку, не дуэт.');
+    state.studioDuoId='';state.duoCommonDesc='';
     state[side === 'A' ? 'refDataUrl' : 'refDataUrlB'] = src;
     state[side==='A'?'duoCharIdA':'charBId'] = ch?.id || '';
     state['duoName'+side] = ch?.name || '';
@@ -796,7 +816,7 @@
     if($('describeCharBtn').textContent!=='Описание...')$('describeCharBtn').disabled=isDuo&&duoBusy(); $('describeCharBtn').title=isDuo?'Автоописание фото персонажа A':'';
     for (const side of ['A','B']) {
       const sel=$('duoSelect'+side), selected=state[side==='A'?'duoCharIdA':'charBId'];
-      sel.innerHTML='<option value="">Свое фото / без привязки</option>'+state.characters.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
+      sel.innerHTML='<option value="">Свое фото / без привязки</option>'+state.characters.filter(c=>c.kind!=='duo').map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
       sel.value=findChar(selected)?selected:'';
       $('duoName'+side).value=state['duoName'+side]||findChar(selected)?.name||'';
       sel.disabled=duoBusy(); $('duoName'+side).disabled=duoBusy(); $('duoClear'+side).disabled=duoBusy();
@@ -830,14 +850,14 @@
     }
   }
 
-  function makeCharPicker(selectedId, onChange) {
+  function makeCharPicker(selectedId, onChange, soloOnly=false) {
     const wrap = document.createElement('div');
     wrap.className = 'char-picker';
     const avatar = document.createElement('img');
     const ch = findChar(selectedId);
     avatar.src = ch?.image || EMPTY_AVATAR;
     const sel = document.createElement('select');
-    sel.innerHTML = `<option value="">Без персонажа</option>` + state.characters.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+    sel.innerHTML = `<option value="">Без персонажа</option>` + state.characters.filter(c=>!soloOnly||c.kind!=='duo').map(c => `<option value="${escapeHtml(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
     sel.onchange = () => {
       const cur = findChar(sel.value);
       avatar.src = cur?.image || EMPTY_AVATAR;
@@ -848,15 +868,12 @@
   }
 
   function attachItemToCharacter(item, charId) {
-    item.characterId = charId || '';
-    const ch = findChar(charId);
-    if (!ch || !item.image) return;
-    const targetSec = item.favorite ? ch.sections.favorites : ch.sections.shoots;
-    if (!targetSec.some(x => x.image === item.image)) {
-      targetSec.unshift({ id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, image: item.image, hint: item.title || 'кадр' });
-    }
+    item.characterId=charId||'';const ch=findChar(charId);if(!ch||!item.image)return;
+    const sections=ch.kind==='duo'?(item.favorite?['shoots','favorites']:['shoots']):[item.favorite?'favorites':'shoots'];
+    for(const key of sections){const sec=ch.sections[key];if(!sec.some(x=>(item.id&&x.libraryId===item.id)||x.image===item.image))sec.unshift({id:dragId('ref'),libraryId:item.id,image:item.image,hint:item.slotTitle||item.title||'кадр',presetId:item.presetId,slotIndex:item.slotIndex,duoPair:item.duoPair});}
   }
 
+  function syncDuoFavorite(item){const ch=findChar(item.characterId);if(ch?.kind!=='duo')return;if(item.favorite)attachItemToCharacter(item,ch.id);else ch.sections.favorites=ch.sections.favorites.filter(x=>x.libraryId!==item.id);}
   // Drag payloads are frame identifiers from this page, not image data or API keys.
   const CHAR_SECTIONS = ['refs', 'favorites', 'shoots', 'wardrobe', 'archive'];
   const emptySlot = () => ({ status: 'idle', image: null, error: null, meta: null });
@@ -1048,7 +1065,8 @@
     } else if (target.kind === 'reference') {
       const ch = findChar(frame.ch?.id || frame.item?.characterId || frame.meta?.characterId);
       if (duoBusy()) throw new Error('Дождитесь окончания генерации.');
-      if (currentPreset().isDuo) setDuoReference('A',frame.image,ch); else {state.refDataUrl = frame.image; state.duoCharIdA=ch?.id||'';state.duoNameA=ch?.name||'';}
+      if (ch?.kind==='duo')throw new Error('Для дуэта используйте «В студию» в карточке, а не общий кадр как одиночный референс.');
+      if (currentPreset().isDuo) setDuoReference('A',frame.image,ch); else {state.studioDuoId='';state.duoCommonDesc='';state.refDataUrl = frame.image; state.duoCharIdA=ch?.id||'';state.duoNameA=ch?.name||'';}
       if (ch) { state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; syncDescriptionTranslation(); }
       renderRefPreview(); switchTab('studio');
     } else if (target.kind === 'referenceB') {
@@ -1124,9 +1142,9 @@
         await resolveCharacterDescription(p, charId);
         renderLibrary(); renderCharactersList(); renderCharEditor();
         await persistAppState();
-      });
+      },true);
 
-      if (p.isDuo) { picker.className='muted'; const pair=slot.meta?.duoPair||currentDuoPair(); picker.textContent=pair.nameA+' + '+pair.nameB; }
+      if (p.isDuo) { picker.className='muted'; const pair=slot.meta?.duoPair||currentDuoPair(); picker.textContent=pair.duoTitle||pair.nameA+' + '+pair.nameB; }
       const actions = document.createElement('div');
       actions.className = 'slot-actions';
 
@@ -1154,7 +1172,7 @@
       favBtn.onclick = async () => {
         slot.meta = { ...(slot.meta || { presetName: p.name, slotIndex: i + 1, slotTitle: shot.title, provider: state.auth.provider }), favorite: !isFav };
         const libItem = state.library.find(x => x.image === slot.image);
-        if (libItem) { libItem.favorite = slot.meta.favorite; if (libItem.characterId) attachItemToCharacter(libItem, libItem.characterId); }
+        if (libItem) { libItem.favorite = slot.meta.favorite; if (findChar(libItem.characterId)?.kind==='duo')syncDuoFavorite(libItem); else if(libItem.characterId)attachItemToCharacter(libItem,libItem.characterId); }
         renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
         await persistAppState();
       };
@@ -1173,7 +1191,7 @@
   async function resolveCharacterDescription(preset, charId) {
     if (preset.isDuo) return '';
     if (preset.isProduct) return state.autoCharDesc?.text === state.charDesc ? '' : state.charDesc;
-    const desc = cleanDesc(findChar(charId)?.desc);
+    const selected=findChar(charId);const desc = cleanDesc(selected?.kind==='duo'?'':selected?.desc);
     const wasAuto = state.autoCharDesc?.text === state.charDesc;
     if (!cleanDesc(state.charDesc) || wasAuto) {
       if (state.charDesc !== desc || state.autoCharDesc?.id !== charId) {
@@ -1286,10 +1304,11 @@
   }
 
   function currentDuoPair() {
-    const a=findChar(state.duoCharIdA),b=findChar(state.charBId);
-    return {nameA:state.duoNameA.trim()||a?.name||'ПерсонажA',nameB:state.duoNameB.trim()||b?.name||'ПерсонажB',idA:a?.id||'',idB:b?.id||'',descA:cleanDesc(state.charDesc),descB:cleanDesc(state.charDescB)};
+    const a=findChar(state.duoCharIdA),b=findChar(state.charBId),d=findChar(state.studioDuoId);
+    const saved=d?.kind==='duo'&&d.duoMeta?.refA===state.refDataUrl&&d.duoMeta?.refB===state.refDataUrlB?d:null;
+    return {nameA:state.duoNameA.trim()||a?.name||'ПерсонажA',nameB:state.duoNameB.trim()||b?.name||'ПерсонажB',idA:a?.id||'',idB:b?.id||'',descA:cleanDesc(state.charDesc),descB:cleanDesc(state.charDescB),...(saved?{duoId:saved.id,duoTitle:saved.name}:{}),commonDesc:cleanDesc(state.duoCommonDesc)};
   }
-  function duoDescription(pair) {return [pair.descA?'Subject A (LEFT reference): '+pair.descA+' .':'',pair.descB?'Subject B (RIGHT reference): '+pair.descB+' .':''].filter(Boolean).join(' ');}
+  function duoDescription(pair) {return [pair.descA?'Subject A (LEFT reference): '+pair.descA+' .':'',pair.descB?'Subject B (RIGHT reference): '+pair.descB+' .':'',pair.commonDesc?'Shared scene guidance (must not override individual identities): '+pair.commonDesc+' .':''].filter(Boolean).join(' ');}
   async function combineDuoReferences(srcA,srcB) {
     if (!srcA || !srcB) throw new Error('Для «Вдвоём» загрузите два референса A и B.');
     if (srcA===srcB) throw new Error('A и B должны быть разными фото персонажей.');
@@ -1311,7 +1330,8 @@
     const previousImage = state.slots[index]?.image || null;
     const prevMeta = state.slots[index]?.meta || {};
     const duoPair=preset.isDuo?currentDuoPair():null;
-    const charId = preset.isDuo ? '' : findChar(prevMeta.characterId)?.id || findChar(state.activeCharId)?.id || '';
+    const soloId=id=>{const c=findChar(id);return c&&c.kind!=='duo'?c.id:'';};
+    const charId = preset.isDuo ? (duoPair?.duoId||'') : soloId(prevMeta.characterId)||soloId(state.activeCharId)||soloId(state.duoCharIdA)||'';
     const character = !preset.isProduct ? findChar(charId) : null;
     let refSource = state.refDataUrl || previousImage || character?.image || character?.sections?.refs?.[0]?.image || null;
     const duoRefs=preset.isDuo?[state.refDataUrl,state.refDataUrlB]:null;
@@ -1412,14 +1432,14 @@
   }
   function getSeriesDuoPair(slots=state.slots) {
     const pairs=slots.filter(s=>s?.image&&s.meta?.duoPair).map(s=>s.meta.duoPair);
-    if(pairs.length && pairs.some(p=>p.nameA!==pairs[0].nameA||p.nameB!==pairs[0].nameB||p.idA!==pairs[0].idA||p.idB!==pairs[0].idB)) throw new Error('В серии кадры разных дуэтов. Создайте одну согласованную серию перед экспортом.');
+    if(pairs.length && pairs.some(p=>p.nameA!==pairs[0].nameA||p.nameB!==pairs[0].nameB||p.idA!==pairs[0].idA||p.idB!==pairs[0].idB||(p.duoId||'')!==(pairs[0].duoId||''))) throw new Error('В серии кадры разных дуэтов. Создайте одну согласованную серию перед экспортом.');
     return pairs[0]||currentDuoPair();
   }
-  function duoFolderName(pair,num) {return safeFilePart(pair.nameA).replace(/\s+/g,'_')+'_и_'+safeFilePart(pair.nameB).replace(/\s+/g,'_')+'_Вдвоём_'+num;}
-  function duoSeriesSignature(slots,pair) {return JSON.stringify([pair.nameA,pair.nameB,...slots.map(s=>s?.image?[s.meta?.libraryId||s.meta?.createdAt||'',s.image.length,s.image.slice(-64)]:null)]);}
+  function duoFolderName(pair,num) {const title=pair.duoTitle?.trim();const standard=pair.nameA+' + '+pair.nameB;const prefix=title&&title!==standard?safeFilePart(title).replace(/\s+/g,'_'):safeFilePart(pair.nameA).replace(/\s+/g,'_')+'_и_'+safeFilePart(pair.nameB).replace(/\s+/g,'_');return prefix+'_Вдвоём_'+num;}
+  function duoSeriesSignature(slots,pair) {return JSON.stringify([pair.nameA,pair.nameB,...(pair.duoId?[pair.duoId,pair.duoTitle]:[]),...slots.map(s=>s?.image?[s.meta?.libraryId||s.meta?.createdAt||'',s.image.length,s.image.slice(-64)]:null)]);}
   function duoContactNumber(slots,pair) {const signature=duoSeriesSignature(slots,pair);return state.lastDuoExport?.signature===signature?state.lastDuoExport.number:state.exportCounter+1;}
   function getSeriesCharacterName(slots = state.slots, preset = currentPreset()) {
-    if (preset.isDuo) {const pair=getSeriesDuoPair(slots);return pair.nameA+' и '+pair.nameB;}
+    if (preset.isDuo) {const pair=getSeriesDuoPair(slots);return pair.duoTitle||pair.nameA+' и '+pair.nameB;}
     if (preset.isProduct) return 'Предметная съёмка';
     const ids = [...new Set(slots.filter(s => s?.image).map(s => s.meta?.characterId).filter(Boolean))];
     if (ids.length > 1) return 'Несколько персонажей';
@@ -1635,7 +1655,7 @@
       const favBtn = document.createElement('button'); favBtn.type = 'button';
       favBtn.className = item.favorite ? 'fav-on' : '';
       favBtn.textContent = item.favorite ? '★' : '☆';
-      favBtn.onclick = async () => { item.favorite = !item.favorite; renderLibrary(); await persistAppState(); };
+      favBtn.onclick = async () => { item.favorite = !item.favorite; syncDuoFavorite(item);renderLibrary();renderCharactersList();renderCharEditor();await persistAppState(); };
       const dlBtn = document.createElement('button'); dlBtn.type = 'button'; dlBtn.textContent = 'Скачать';
       dlBtn.onclick = () => downloadDataUrl(item.image, `${item.id}.png`);
       actions.append(favBtn, dlBtn);
@@ -1654,27 +1674,108 @@
       const el = document.createElement('div');
       el.className = 'char-list-item' + (ch.id === state.activeCharId ? ' active' : '');
       const total = Object.values(ch.sections).reduce((s, a) => s + a.length, 0);
-      el.innerHTML = `<img src="${escapeHtml(ch.image || EMPTY_AVATAR)}" alt="${escapeHtml(ch.name)}"/><div style="min-width:0;flex:1;"><div style="font-weight:700;font-size:13px;">${escapeHtml(ch.name)}</div><div class="muted">Фото в разделах: ${total}</div></div>`;
-      el.onclick = async () => { state.activeCharId = ch.id; await resolveCharacterDescription(currentPreset(), ch.id); renderCharactersList(); renderCharEditor(); await persistAppState(); };
+      const tag=ch.kind==='duo'?' <span class="badge">ДУЭТ</span>':'';
+      el.innerHTML = `<img src="${escapeHtml(ch.image || EMPTY_AVATAR)}" alt="${escapeHtml(ch.name)}"/><div style="min-width:0;flex:1;"><div style="font-weight:700;font-size:13px;">${escapeHtml(ch.name)}${tag}</div><div class="muted">Фото в разделах: ${total}</div></div>`;
+      el.onclick = async () => { if(state.activeCharId!==ch.id)state.duoDraft=null; state.activeCharId = ch.id; if(ch.kind!=='duo')await resolveCharacterDescription(currentPreset(), ch.id); renderCharactersList(); renderCharEditor(); await persistAppState(); };
       // Drop onto a named character, using the currently selected section.
       bindDropZone(el, {kind:'character',charId:ch.id,get section(){return state.activeCharSection;}});
       list.appendChild(el);
     });
   }
 
+  function blankDuoDraft(ch=null) {
+    const m=ch?.duoMeta||{},nameA=m.nameA||'',nameB=m.nameB||'';
+    const title=ch?.name||'';
+    return {editingId:ch?.id||'new_duo',charAId:m.charAId||'',charBId:m.charBId||'',nameA,nameB,descA:m.descA||'',descB:m.descB||'',refA:m.refA||'',refB:m.refB||'',commonDesc:m.commonDesc||'',cover:ch?.image||'',title,autoTitle:!title||title===duoDefaultName(nameA,nameB)};
+  }
+  function duoDefaultName(a,b){return (a||'Персонаж A')+' + '+(b||'Персонаж B');}
+  function draftCombined(d){return [d.descA?'LEFT: '+cleanDesc(d.descA):'',d.descB?'RIGHT: '+cleanDesc(d.descB):'',d.commonDesc?'SHARED: '+cleanDesc(d.commonDesc):''].filter(Boolean).join(' | ');}
+  function setDuoEditorPreview(imgId,boxId,src){
+    const img=$(imgId),box=$(boxId);img.classList.toggle('hidden',!src);if(src)img.src=src;else img.removeAttribute('src');box.querySelector('span')?.classList.toggle('hidden',Boolean(src));
+  }
+  function updateDuoDraftSummary(){
+    const d=state.duoDraft;if(!d)return;
+    if(d.autoTitle){d.title=duoDefaultName(d.nameA,d.nameB);$('charNameInput').value=d.title;}
+    $('duoCombinedDesc').textContent=draftCombined(d)||'Описание будет составлено из LEFT / RIGHT.';
+  }
+  function renderDuoEditor(){
+    const d=state.duoDraft;if(!d)return;
+    $('charNameInput').value=d.title||duoDefaultName(d.nameA,d.nameB);
+    for(const side of ['A','B']){
+      const box=$('duoPick'+side+'Wrap');box.innerHTML='';
+      box.appendChild(makeCharPicker(d['char'+side+'Id'],cid=>{
+        if(state.duoDraft!==d)return;
+        const c=findChar(cid);
+        if(c?.kind==='duo')return;
+        d['char'+side+'Id']=c?.id||'';
+        // Never retain the previous member's picture/description after selecting a different person.
+        d['name'+side]=c?.name||'';
+        d['ref'+side]=c?.image||c?.sections?.refs?.[0]?.image||'';
+        d['desc'+side]=c?.desc||'';d.cover='';
+        renderDuoEditor();
+      },true));
+      $('duoEditName'+side).value=d['name'+side];
+      $('duoDesc'+side+'Input').value=d['desc'+side];
+      setDuoEditorPreview('duoEditImg'+side,'duoEditPreview'+side,d['ref'+side]);
+    }
+    $('duoCommonDescInput').value=d.commonDesc||'';
+    setDuoEditorPreview('duoCoverImg','duoCoverPreview',d.cover);
+    $('duoEditorStatus').textContent=d.cover?'Обложка готова. Сохраните дуэт.':'Выберите двух разных персонажей или загрузите два фото.';
+    updateDuoDraftSummary();
+  }
+  async function buildDuoRecordFromDraft(d=state.duoDraft) {
+    if(!d)throw new Error('Создайте дуэт.');
+    const a=findChar(d.charAId),b=findChar(d.charBId);
+    if(a?.kind==='duo'||b?.kind==='duo'||(a?.id&&a.id===b?.id))throw new Error('Выберите два разных одиночных персонажа.');
+    const refA=d.refA,refB=d.refB;
+    if(!refA||!refB||refA===refB)throw new Error('Для дуэта нужны два разных исходных фото.');
+    const nameA=d.nameA.trim()||a?.name||'Персонаж A',nameB=d.nameB.trim()||b?.name||'Персонаж B';
+    const name=d.title.trim()||duoDefaultName(nameA,nameB);
+    const descA=cleanDesc(d.descA),descB=cleanDesc(d.descB),commonDesc=cleanDesc(d.commonDesc);
+    const cover=await combineDuoReferences(refA,refB);
+    const prev=d.editingId==='new_duo'?null:findChar(d.editingId);
+    const rec=normalizeCharacter({id:prev?.id,kind:'duo',name,desc:draftCombined({descA,descB,commonDesc}),image:cover,duoMeta:{charAId:a?.id||'',charBId:b?.id||'',nameA,nameB,descA,descB,refA,refB,commonDesc},sections:prev?.sections});
+    // Copy sections and retain all user images. Cover is unique and automatic.
+    rec.sections={...rec.sections,refs:[...rec.sections.refs]};
+    if(!rec.sections.refs.some(x=>x.image===cover))rec.sections.refs.unshift({id:dragId('duo_cover'),image:cover,hint:'обложка A|B'});
+    else if(!prev)rec.sections.refs=rec.sections.refs.map(x=>x.image===cover?{...x,hint:'обложка A|B'}:x);
+    if(!rec.sections.refs.some(x=>x.image===refA))rec.sections.refs.push({id:dragId('duo_A'),image:refA,hint:'Референс A (LEFT)'});
+    if(!rec.sections.refs.some(x=>x.image===refB))rec.sections.refs.push({id:dragId('duo_B'),image:refB,hint:'Референс B (RIGHT)'});
+    return rec;
+  }
+  async function saveDuoCharacterFromEditor(){
+    const d=state.duoDraft;if(!d)throw new Error('Создайте дуэт.');
+    const btn=$('saveCharBtn');if(btn.disabled)return;
+    btn.disabled=true;
+    try{
+      const snapshot={...d};const rec=await buildDuoRecordFromDraft(snapshot);
+      if(state.duoDraft!==d||Object.keys(snapshot).some(k=>snapshot[k]!==d[k])){alert('Дуэт изменился во время сборки. Нажмите «Сохранить дуэт» заново.');return;}
+      const idx=state.characters.findIndex(c=>c.id===rec.id);
+      if(idx>=0)state.characters[idx]=rec;else state.characters.unshift(rec);
+      state.activeCharId=rec.id;state.duoDraft=blankDuoDraft(rec);
+      const saved=await persistAppState();renderCharactersList();renderCharEditor();renderResultsGrid();renderLibrary();
+      if(!saved)alert('Дуэт создан, но браузер не смог сохранить его. Экспортируйте JSON перед закрытием.');
+      return rec;
+    }finally{btn.disabled=false;}
+  }
   function renderCharEditor() {
     const ch = findChar(state.activeCharId);
-    if (!ch) {
-      $('charEditorTitle').textContent = 'Новый персонаж';
-      $('charNameInput').value = '';
-      $('charEditorDescInput').value = '';
-      $('charPhotosGrid').innerHTML = '<div class="muted">Заполните имя и нажмите «Сохранить персонажа» или «+ Новый».</div>';
-      return;
+    const isDuo=ch?.kind==='duo'||(!ch&&state.duoDraft?.editingId==='new_duo');
+    $('duoEditorBox').classList.toggle('hidden',!isDuo);
+    $('soloCoverActions').classList.toggle('hidden',isDuo);$('soloCoverLabel').classList.toggle('hidden',isDuo);
+    $('charEditorDescInput').classList.toggle('hidden',isDuo);
+    $('saveCharBtn').textContent=isDuo?'Сохранить дуэт':'Сохранить персонажа';
+    if(isDuo){
+      if(ch && state.duoDraft?.editingId!==ch.id)state.duoDraft=blankDuoDraft(ch);
+      $('charEditorTitle').textContent=ch?'Дуэт: '+ch.name:'Новый дуэт';
+      renderDuoEditor();
+    }else{
+      state.duoDraft=null;
+      $('charEditorTitle').textContent=ch?'Персонаж: '+ch.name:'Новый персонаж';
+      $('charNameInput').value=ch?.name||'';
+      $('charEditorDescInput').value=ch?.desc||'';
     }
-    $('charEditorTitle').textContent = `Персонаж: ${ch.name}`;
-    $('charNameInput').value = ch.name;
-    $('charEditorDescInput').value = ch.desc || '';
-
+    if(!ch){$('charPhotosGrid').innerHTML='<div class="muted">'+(isDuo?'Сохраните дуэт, чтобы накапливать съёмки.':'Заполните имя и нажмите «Сохранить персонажа».')+'</div>';return;}
     document.querySelectorAll('#charSectionPills .chip').forEach(b => b.classList.toggle('active', b.dataset.csec === state.activeCharSection));
     $('refHintsBox').classList.toggle('hidden', state.activeCharSection !== 'refs');
     $('charActiveHintLabel').textContent = `Раздел: ${state.activeCharSection} · Подсказка: ${state.activeRefHint}`;
@@ -1687,7 +1788,8 @@
       card.innerHTML = `<div class="slot-media"><img src="${escapeHtml(ph.image)}" alt="${escapeHtml(ph.hint || '')}"/></div><div class="slot-body"><div class="muted">${escapeHtml(ph.hint || 'без пометки')}</div><div class="slot-actions"><button type="button">В референс</button><button type="button">Удалить</button></div></div>`;
       card.querySelector('img').onclick = () => openLightbox(`${ch.name} — ${ph.hint || ''}`, ph.image);
       const [useBtn, delBtn] = card.querySelectorAll('button');
-      useBtn.onclick = () => { if(duoBusy())return alert('Дождитесь окончания генерации.'); state.refDataUrl = ph.image; state.duoCharIdA=ch.id;state.duoNameA=ch.name; state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; syncDescriptionTranslation(); renderRefPreview(); switchTab('studio'); };
+      useBtn.textContent=ch.kind==='duo'?'В студию (дуэт)':'В референс';
+      useBtn.onclick = () => { if(ch.kind==='duo'){applyCharacterToStudio(ch).catch(e=>alert(e.message));return;}if(duoBusy())return alert('Дождитесь окончания генерации.'); state.studioDuoId='';state.duoCommonDesc='';state.refDataUrl = ph.image; state.duoCharIdA=ch.id;state.duoNameA=ch.name; state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; syncDescriptionTranslation(); renderRefPreview(); switchTab('studio'); };
       delBtn.onclick = async () => { photos.splice(idx, 1); renderCharEditor(); renderCharactersList(); await persistAppState(); };
       const address = {kind:'character',charId:ch.id,section:state.activeCharSection};
       bindCardDrag(card,{...address,id:ph.id},{...address,beforeId:ph.id});
@@ -1798,7 +1900,7 @@
       const data=await readRefFile(f);
       if(duoBusy())return alert('Дождитесь окончания генерации.');
       if(side==='B'||currentPreset().isDuo)setDuoReference(side,data);
-      else {state.refDataUrl=data;state.duoCharIdA='';state.duoNameA='';}
+      else {state.studioDuoId='';state.duoCommonDesc='';state.refDataUrl=data;state.duoCharIdA='';state.duoNameA='';}
       renderRefPreview(); await persistAppState();
     }catch(e){alert(e.message);}
   }
@@ -1820,7 +1922,7 @@
     $('duoSelect'+side).onchange=async()=>{
       if(duoBusy())return renderDuoControls();
       const ch=findChar($('duoSelect'+side).value);
-      if(!ch){state[side==='A'?'duoCharIdA':'charBId']='';renderDuoControls();await persistAppState();return;}
+      if(!ch){state.studioDuoId='';state.duoCommonDesc='';state[side==='A'?'duoCharIdA':'charBId']='';renderDuoControls();await persistAppState();return;}
       const src=ch.image||ch.sections.refs[0]?.image;
       if(!src){alert('У персонажа нет сохранённого фото.');renderDuoControls();return;}
       setDuoReference(side,src,ch);renderRefPreview();await persistAppState();
@@ -1880,7 +1982,7 @@
     state.libFilter = b.dataset.libFilter; renderLibrary();
   });
   $('libCharFilter').onchange = () => { state.libCharFilter = $('libCharFilter').value; renderLibrary(); };
-  $('bulkFavBtn').onclick = async () => { state.library.forEach(x => { if (state.selectedLibIds.includes(x.id)) x.favorite = true; }); renderLibrary(); await persistAppState(); };
+  $('bulkFavBtn').onclick = async () => { state.library.forEach(x => { if (state.selectedLibIds.includes(x.id)) {x.favorite=true;syncDuoFavorite(x);} }); renderLibrary();renderCharactersList();renderCharEditor();await persistAppState(); };
   $('bulkAssignBtn').onclick = async () => {
     const cid = $('bulkCharSelect').value; if (!cid) return;
     state.library.forEach(x => { if (state.selectedLibIds.includes(x.id)) attachItemToCharacter(x, cid); });
@@ -1893,7 +1995,28 @@
   };
   $('clearLibBtn').onclick = async () => { state.library = []; state.selectedLibIds = []; renderLibrary(); await persistAppState(); };
 
-  $('newCharBtn').onclick = () => { state.activeCharId = null; renderCharactersList(); renderCharEditor(); };
+  $('newCharBtn').onclick = () => { state.duoDraft=null;state.activeCharId = null; renderCharactersList(); renderCharEditor(); };
+  $('newDuoCharBtn').onclick=()=>{
+    const d=blankDuoDraft();
+    if(currentPreset().isDuo&&state.refDataUrl&&state.refDataUrlB){
+      const p=currentDuoPair();Object.assign(d,{charAId:p.idA,charBId:p.idB,nameA:p.nameA,nameB:p.nameB,descA:p.descA,descB:p.descB,commonDesc:p.commonDesc||'',refA:state.refDataUrl,refB:state.refDataUrlB});
+    }
+    state.activeCharId=null;state.duoDraft=d;renderCharactersList();renderCharEditor();
+  };
+  $('charNameInput').oninput=()=>{const d=state.duoDraft;if(d){d.title=$('charNameInput').value;d.autoTitle=!d.title.trim();}};
+  for(const side of ['A','B']){
+    $('duoEditName'+side).oninput=()=>{const d=state.duoDraft;if(d){d['name'+side]=$('duoEditName'+side).value;updateDuoDraftSummary();}};
+    $('duoDesc'+side+'Input').oninput=()=>{const d=state.duoDraft;if(d){d['desc'+side]=$('duoDesc'+side+'Input').value;updateDuoDraftSummary();}};
+    $('duoUpload'+side+'Btn').onclick=()=>$('duoFile'+side+'Input').click();
+    $('duoFile'+side+'Input').onchange=async()=>{const d=state.duoDraft,input=$('duoFile'+side+'Input'),f=input.files?.[0];if(!d||!f)return;try{const ref=await readRefFile(f);if(state.duoDraft!==d)return;d['ref'+side]=ref;d['char'+side+'Id']='';d['name'+side]='';d['desc'+side]='';d.cover='';renderDuoEditor();}catch(e){alert(e.message);}finally{input.value='';}};
+  }
+  $('duoCommonDescInput').oninput=()=>{const d=state.duoDraft;if(d){d.commonDesc=$('duoCommonDescInput').value;updateDuoDraftSummary();}};
+  $('duoRebuildCoverBtn').onclick=async()=>{
+    const d=state.duoDraft;if(!d)return;const btn=$('duoRebuildCoverBtn');btn.disabled=true;
+    try{const a=d.refA,b=d.refB;if(d.charAId&&d.charAId===d.charBId)throw new Error('Выберите два разных персонажа.');const cover=await combineDuoReferences(a,b);if(state.duoDraft===d&&d.refA===a&&d.refB===b){d.cover=cover;renderDuoEditor();}}
+    catch(e){alert(e.message);}finally{btn.disabled=false;}
+  };
+
   $('uploadCharCoverBtn').onclick = () => $('charCoverInput').click();
   $('charCoverInput').onchange = () => {
     const f = $('charCoverInput').files?.[0]; if (!f) return;
@@ -1914,6 +2037,7 @@
     try { const txt = await runVisionDescription(src, $('quickDescCharBtn')); if (txt) { $('charEditorDescInput').value = txt; if (ch) { ch.desc = txt; await persistAppState(); } } } catch (e) { alert(e.message); }
   };
   $('saveCharBtn').onclick = async () => {
+    if(state.duoDraft||findChar(state.activeCharId)?.kind==='duo'){try{await saveDuoCharacterFromEditor();}catch(e){alert(e.message);}return;}
     const name = $('charNameInput').value.trim() || `Персонаж ${state.characters.length + 1}`;
     const desc = cleanDesc($('charEditorDescInput').value);
     let ch = findChar(state.activeCharId);
@@ -1923,18 +2047,31 @@
   };
   $('deleteCharBtn').onclick = async () => {
     if (!state.activeCharId) return;
+    if(state.studioDuoId===state.activeCharId){state.studioDuoId='';state.duoCommonDesc='';}state.duoDraft=null;
     state.characters = state.characters.filter(c => c.id !== state.activeCharId);
     state.activeCharId = state.characters[0]?.id || null;
     renderCharactersList(); renderCharEditor(); renderResultsGrid(); renderLibrary(); await persistAppState();
   };
-  $('useCharInStudioBtn').onclick = () => {
-    const ch = findChar(state.activeCharId); if (!ch) return;
-    if(duoBusy())return alert('Дождитесь окончания генерации.');
-    state.refDataUrl = ch.image || ch.sections.refs[0]?.image || null;
-    state.duoCharIdA=ch.id;state.duoNameA=ch.name;
-    state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; syncDescriptionTranslation();
-    renderRefPreview(); switchTab('studio');
-  };
+  function preserveStudioFrames(){
+    for(let i=0;i<state.slots.length;i++){const slot=state.slots[i];if(slot?.image){const f=resolveFrame({kind:'slot',index:i});if(f)ensureLibraryFrame(f);}}
+  }
+  async function applyCharacterToStudio(ch){
+    if(duoBusy())throw new Error('Дождитесь окончания генерации.');
+    if(ch.kind==='duo'){
+      const m=ch.duoMeta;if(!m?.refA||!m?.refB||m.refA===m.refB)throw new Error('В карточке дуэта не хватает двух разных референсов. Откройте редактор.');
+      const alreadyLoaded=currentPreset().isDuo&&state.studioDuoId===ch.id&&state.refDataUrl===m.refA&&state.refDataUrlB===m.refB;
+      if(!alreadyLoaded){preserveStudioFrames();state.activePresetId='duo';state.slots=normalizePresetSlots(null,currentPreset());}
+      state.studioDuoId=ch.id;state.activeCharId=ch.id;state.duoCharIdA=m.charAId||'';state.charBId=m.charBId||'';
+      state.refDataUrl=m.refA;state.refDataUrlB=m.refB;state.duoNameA=m.nameA||'Персонаж A';state.duoNameB=m.nameB||'Персонаж B';
+      state.charDesc=m.descA||'';state.charDescB=m.descB||'';state.duoCommonDesc=m.commonDesc||'';
+    }else{
+      state.studioDuoId='';state.duoCommonDesc='';state.activeCharId=ch.id;
+      state.refDataUrl=ch.image||ch.sections.refs[0]?.image||null;state.duoCharIdA=ch.id;state.duoNameA=ch.name;state.charDesc=ch.desc||'';
+    }
+    state.autoCharDesc=null;$('charDescInput').value=state.charDesc;syncDescriptionTranslation();
+    renderPresets();renderStudioMeta();renderResultsGrid();renderLibrary();renderCharactersList();switchTab('studio');await persistAppState();
+  }
+  $('useCharInStudioBtn').onclick=()=>{const ch=findChar(state.activeCharId);if(ch)applyCharacterToStudio(ch).catch(e=>alert(e.message));else alert('Сначала сохраните карточку.');};
   document.querySelectorAll('#charSectionPills .chip').forEach(b => b.onclick = () => { state.activeCharSection = b.dataset.csec; renderCharEditor(); });
   document.querySelectorAll('#refHintsBox .chip').forEach(b => b.onclick = () => { state.activeRefHint = b.dataset.hint; renderCharEditor(); });
   $('addCharPhotosBtn').onclick = () => $('charPhotosInput').click();
@@ -1950,7 +2087,7 @@
   };
 
   $('exportJsonBtn').onclick = () => {
-    const blob = new Blob([JSON.stringify({ version: APP_VERSION, activePresetId: state.activePresetId, charDesc: state.charDesc, charDescRu: state.charDescRu, charDescRuSource: state.charDescRuSource, exportCounter: state.exportCounter, autoCharDesc: state.autoCharDesc, pins: state.pins, slots: state.slots, refDataUrl: state.refDataUrl, refDataUrlB: state.refDataUrlB, duoCharIdA: state.duoCharIdA, charBId: state.charBId, duoNameA: state.duoNameA, duoNameB: state.duoNameB, charDescB: state.charDescB, lastDuoExport: state.lastDuoExport, activeCharId: state.activeCharId, activeCharSection: state.activeCharSection, library: state.library, characters: state.characters }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: APP_VERSION, activePresetId: state.activePresetId, charDesc: state.charDesc, charDescRu: state.charDescRu, charDescRuSource: state.charDescRuSource, exportCounter: state.exportCounter, autoCharDesc: state.autoCharDesc, pins: state.pins, slots: state.slots, refDataUrl: state.refDataUrl, refDataUrlB: state.refDataUrlB, duoCharIdA: state.duoCharIdA, charBId: state.charBId, duoNameA: state.duoNameA, duoNameB: state.duoNameB, charDescB: state.charDescB, lastDuoExport: state.lastDuoExport, studioDuoId:state.studioDuoId,duoCommonDesc:state.duoCommonDesc, activeCharId: state.activeCharId, activeCharSection: state.activeCharSection, library: state.library, characters: state.characters }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); downloadDataUrl(url, `photoshoot_backup_${Date.now()}.json`); setTimeout(() => URL.revokeObjectURL(url), 3000);
   };
   $('importJsonBtn').onclick = () => $('importJsonInput').click();
@@ -1988,7 +2125,7 @@
 
   (async function init() {
     await loadAuth(); await loadAppState(); syncAuthInputs();
-    if (state.activeCharId) await resolveCharacterDescription(currentPreset(), state.activeCharId);
+    if (state.activeCharId&&findChar(state.activeCharId)?.kind!=='duo') await resolveCharacterDescription(currentPreset(), state.activeCharId);
     $('charDescInput').value = state.charDesc; syncDescriptionTranslation(); $('identityLockChk').checked = state.identityLock; $('antiUncannyChk').checked = state.antiUncanny;
     renderPresets(); renderStudioMeta(); renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
     checkUpdates(true);
