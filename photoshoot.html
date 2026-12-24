@@ -170,7 +170,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.23-7</span>
+        <span class="badge" id="versionBadge">v2026.12.23-8</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -240,8 +240,13 @@
         <input type="checkbox" id="antiUncannyChk" checked />
         <span>Анти-зловещая долина (живая кожа, поры, плёнка)</span>
       </label>
-      <label class="muted">Описание персонажа / объекта</label>
-      <textarea id="charDescInput" rows="3" placeholder="Внешность, одежда, детали..."></textarea>
+      <div class="topbar-row" style="gap:6px;">
+        <label class="muted" for="charDescInput">Описание для генерации (EN)</label>
+        <button id="translateDescBtn" type="button" style="padding:3px 8px;font-size:11px;">Перевести на RU</button>
+      </div>
+      <textarea id="charDescInput" rows="3" placeholder="English appearance, outfit, details for generation..."></textarea>
+      <label class="muted" for="charDescRuInput">Перевод описания (RU)</label>
+      <textarea id="charDescRuInput" rows="2" placeholder="Русский перевод описания референса..."></textarea>
       <div id="calibrationBox" class="card hidden" style="padding:10px;background:#0f131d;">
         <div class="muted"><b>Калибровка пинов 1–6 (кроп через Canvas)</b></div>
         <div class="row-2">
@@ -259,6 +264,7 @@
           <div class="muted" id="activePresetDesc"></div>
         </div>
         <div class="actions">
+          <button id="contactSheetBtn" type="button">Контакт-лист 3×2</button>
           <button id="downloadZipBtn" class="ok-btn" type="button">Скачать всё (ZIP)</button>
         </div>
       </div>
@@ -364,7 +370,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.23-7';
+  const APP_VERSION = 'v2026.12.23-8';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -397,102 +403,102 @@
     {
       id: 'mad_action', name: 'Экшн', description: '6 динамичных кинокадров без рыбьего глаза: дверь, крик, удар, низкая стойка, бег и колесо',
       shots: [
-        { title: '01. Приоткрытая дверь', prompt: 'Cinematic movie still photographed from inside a room looking toward a partially open doorway. Natural beam of side light illuminates the person standing in the doorway with one hand resting on the doorframe, focused dramatic expression, natural shadows, 35mm lens.' },
-        { title: '02. Крик в упор', prompt: 'Dramatic close-up movie portrait captured with a 35mm-50mm rectilinear lens (no fisheye distortion). The person is shouting an emotional line in an intense action-drama scene, dynamic facial expression, dramatic side and rim lighting, crisp film texture.' },
-        { title: '03. Персонаж бьёт', prompt: 'Dynamic action movie still showing a martial arts or boxing-style punch thrown toward the frame, rotated shoulders and torso, slight natural motion blur on the moving hand while the face and clothing stay sharp and clear, dramatic studio-grade film lighting.' },
-        { title: '04. На карачках', prompt: 'Low floor-level action movie frame of the person crouched low in a four-point athletic starting stance (hands and knees supporting weight on the ground), head lifted looking forward toward the camera, ready to spring into motion, natural fabric folds and dramatic lighting.' },
-        { title: '05. Бег на камеру', prompt: '24mm dynamic tracking action-movie shot of the person sprinting rapidly straight toward the camera, energetic stride and arm swing, directional motion blur on the background and edges while the face remains sharp and recognizable.' },
-        { title: '06. Кадр с колеса', prompt: 'Ultra-low wheel-level cinematic perspective positioned right next to a fast-spinning vehicle wheel kicking up light dust or road spray, with the person framed dynamically in the background to anchor scale and tension, gritty film color grading.' }
+        { title: '01. Приоткрытая дверь', ru: "Приоткрытая дверь, боковой свет", prompt: 'Cinematic movie still photographed from inside a room looking toward a partially open doorway. Natural beam of side light illuminates the person standing in the doorway with one hand resting on the doorframe, focused dramatic expression, natural shadows, 35mm lens.' },
+        { title: '02. Крик в упор', ru: "Крупный план, эмоциональная реплика", prompt: 'Dramatic close-up movie portrait captured with a 35mm-50mm rectilinear lens (no fisheye distortion). The person is shouting an emotional line in an intense action-drama scene, dynamic facial expression, dramatic side and rim lighting, crisp film texture.' },
+        { title: '03. Персонаж бьёт', ru: "Динамичный удар с разворотом корпуса", prompt: 'Dynamic action movie still showing a martial arts or boxing-style punch thrown toward the frame, rotated shoulders and torso, slight natural motion blur on the moving hand while the face and clothing stay sharp and clear, dramatic studio-grade film lighting.' },
+        { title: '04. На карачках', ru: "Низкая атлетическая стойка у пола", prompt: 'Low floor-level action movie frame of the person crouched low in a four-point athletic starting stance (hands and knees supporting weight on the ground), head lifted looking forward toward the camera, ready to spring into motion, natural fabric folds and dramatic lighting.' },
+        { title: '05. Бег на камеру', ru: "Стремительный бег в камеру, трекинг", prompt: '24mm dynamic tracking action-movie shot of the person sprinting rapidly straight toward the camera, energetic stride and arm swing, directional motion blur on the background and edges while the face remains sharp and recognizable.' },
+        { title: '06. Кадр с колеса', ru: "Ультра-низкий ракурс у колеса", prompt: 'Ultra-low wheel-level cinematic perspective positioned right next to a fast-spinning vehicle wheel kicking up light dust or road spray, with the person framed dynamically in the background to anchor scale and tension, gritty film color grading.' }
       ]
     },
     {
       id: 'balloon_fountain', name: 'Состав фонтана шаров', description: 'Разбор композиции из шаров на 6 карточек для каталога', calibration: true, isProduct: true,
       shots: [
-        { title: '01. Общий вид фонтана', prompt: 'Clean e-commerce product photo of the full balloon bouquet from the reference on a neutral light studio background, crisp lighting, no text.' },
-        { title: '02. Верхний акцент', prompt: 'Close-up product shot focusing on the top hero balloons from the reference, glossy highlights, studio lighting.' },
-        { title: '03. Средний ярус', prompt: 'Product detail shot of the middle latex and foil balloons from the reference, accurate colors.' },
-        { title: '04. Основание и грузик', prompt: 'Product shot of the base, ribbons, and weight of the balloon arrangement from the reference.' },
-        { title: '05. Ракурс 3/4', prompt: 'Three-quarter studio angle of the balloon bouquet from the reference, clean soft shadow.' },
-        { title: '06. Детали фактуры', prompt: 'Macro studio shot of balloon sheen, confetti, and ribbon finish from the reference.' }
+        { title: '01. Общий вид фонтана', ru: "Общий вид композиции на светлом фоне", prompt: 'Clean e-commerce product photo of the full balloon bouquet from the reference on a neutral light studio background, crisp lighting, no text.' },
+        { title: '02. Верхний акцент', ru: "Крупно верхние шары фонтана", prompt: 'Close-up product shot focusing on the top hero balloons from the reference, glossy highlights, studio lighting.' },
+        { title: '03. Средний ярус', ru: "Средний ярус латексных и фольгированных шаров", prompt: 'Product detail shot of the middle latex and foil balloons from the reference, accurate colors.' },
+        { title: '04. Основание и грузик', ru: "Основание, ленты и грузик", prompt: 'Product shot of the base, ribbons, and weight of the balloon arrangement from the reference.' },
+        { title: '05. Ракурс 3/4', ru: "Студийный ракурс три четверти", prompt: 'Three-quarter studio angle of the balloon bouquet from the reference, clean soft shadow.' },
+        { title: '06. Детали фактуры', ru: "Макро фактуры и блеска шаров", prompt: 'Macro studio shot of balloon sheen, confetti, and ribbon finish from the reference.' }
       ]
     },
     {
       id: 'product_shoot', name: 'Предметная съёмка', description: 'Каталожные ракурсы с пинами и калибровкой', calibration: true, isProduct: true,
       shots: [
-        { title: '01. Hero packshot', prompt: 'Clean commercial packshot of the object from the reference centered on a seamless light backdrop.' },
-        { title: '02. Деталь #1', prompt: 'Macro product detail shot of the primary feature from the reference.' },
-        { title: '03. Деталь #2', prompt: 'Close-up studio crop of materials and edges from the reference.' },
-        { title: '04. Боковой профиль', prompt: 'Side profile studio shot showing depth and silhouette from the reference.' },
-        { title: '05. В окружении', prompt: 'Editorial tabletop placement of the item from the reference with soft natural light.' },
-        { title: '06. Плоская раскладка', prompt: 'Top-down flat-lay composition featuring the item from the reference.' }
+        { title: '01. Hero packshot', ru: "Главный каталожный кадр по центру", prompt: 'Clean commercial packshot of the object from the reference centered on a seamless light backdrop.' },
+        { title: '02. Деталь #1', ru: "Макро ключевого элемента", prompt: 'Macro product detail shot of the primary feature from the reference.' },
+        { title: '03. Деталь #2', ru: "Крупно материалы и швы", prompt: 'Close-up studio crop of materials and edges from the reference.' },
+        { title: '04. Боковой профиль', ru: "Боковой профиль и глубина", prompt: 'Side profile studio shot showing depth and silhouette from the reference.' },
+        { title: '05. В окружении', ru: "Подача в интерьере/на столе", prompt: 'Editorial tabletop placement of the item from the reference with soft natural light.' },
+        { title: '06. Плоская раскладка', ru: "Флэтлей сверху", prompt: 'Top-down flat-lay composition featuring the item from the reference.' }
       ]
     },
     { id: 'studio_glamour', name: 'Студийный гламур', description: 'Чистый глянцевый свет и портретная серия', shots: [
-      { title: '01. Портрет бабочка', prompt: 'Studio beauty portrait with butterfly lighting, natural texture, soft falloff, relaxed expression.' },
-      { title: '02. Средний план', prompt: 'Medium studio portrait with soft key light and subtle rim light, gentle head tilt.' },
-      { title: '03. Профиль', prompt: 'Sculptural side-profile portrait in studio lighting.' },
-      { title: '04. Тёмный фон', prompt: 'Low-key dramatic studio portrait on charcoal backdrop, composed gaze.' },
-      { title: '05. Светлый ключ', prompt: 'High-key clean white studio portrait with authentic skin tone and soft smile.' },
-      { title: '06. В полный рост', prompt: 'Full-body studio fashion shot with balanced shadows and accurate proportions.' }
+      { title: '01. Портрет бабочка', ru: "Свет бабочка, спокойный взгляд", prompt: 'Studio beauty portrait with butterfly lighting, natural texture, soft falloff, relaxed expression.' },
+      { title: '02. Средний план', ru: "Средний студийный портрет", prompt: 'Medium studio portrait with soft key light and subtle rim light, gentle head tilt.' },
+      { title: '03. Профиль', ru: "Скульптурный профиль", prompt: 'Sculptural side-profile portrait in studio lighting.' },
+      { title: '04. Тёмный фон', ru: "Низкий ключ на тёмном фоне", prompt: 'Low-key dramatic studio portrait on charcoal backdrop, composed gaze.' },
+      { title: '05. Светлый ключ', ru: "Высокий ключ на светлом фоне", prompt: 'High-key clean white studio portrait with authentic skin tone and soft smile.' },
+      { title: '06. В полный рост', ru: "Полный рост в студии", prompt: 'Full-body studio fashion shot with balanced shadows and accurate proportions.' }
     ]},
     { id: 'editorial', name: 'Editorial', description: 'Журнальная съёмка с акцентом на композицию', shots: [
-      { title: '01. Обложка', prompt: 'Magazine editorial portrait with balanced negative space and authentic film look.' },
-      { title: '02. Архитектура', prompt: 'Editorial portrait framed by clean architectural lines and natural daylight.' },
-      { title: '03. Движение ткани', prompt: 'Editorial shot capturing natural movement of clothing and hair.' },
-      { title: '04. Контрастный свет', prompt: 'Hard sunlight editorial portrait with crisp shadows.' },
-      { title: '05. Крупный взгляд', prompt: 'Tight editorial close-up with natural unretouched skin texture.' },
-      { title: '06. Финал серии', prompt: 'Wide editorial frame telling a quiet visual story.' }
+      { title: '01. Обложка', ru: "Журнальный кадр с воздухом", prompt: 'Magazine editorial portrait with balanced negative space and authentic film look.' },
+      { title: '02. Архитектура', ru: "Геометрия и дневной свет", prompt: 'Editorial portrait framed by clean architectural lines and natural daylight.' },
+      { title: '03. Движение ткани', ru: "Динамика одежды и волос", prompt: 'Editorial shot capturing natural movement of clothing and hair.' },
+      { title: '04. Контрастный свет', ru: "Жёсткое солнце и тени", prompt: 'Hard sunlight editorial portrait with crisp shadows.' },
+      { title: '05. Крупный взгляд', ru: "Крупно глаза и живая кожа", prompt: 'Tight editorial close-up with natural unretouched skin texture.' },
+      { title: '06. Финал серии', ru: "Широкий финальный кадр", prompt: 'Wide editorial frame telling a quiet visual story.' }
     ]},
     { id: 'lifestyle', name: 'Лайфстайл', description: 'Живые повседневные сцены без постановки', shots: [
-      { title: '01. Утренний свет', prompt: 'Natural morning window light lifestyle portrait, candid relaxed moment.' },
-      { title: '02. Кофейня', prompt: 'Candid cafe table moment with natural depth of field.' },
-      { title: '03. Прогулка', prompt: 'Street-level candid walk in soft daylight, natural motion.' },
-      { title: '04. Дома', prompt: 'Cozy interior lifestyle frame with warm practical lamps.' },
-      { title: '05. За окном', prompt: 'Reflective window-side lifestyle shot with soft overcast light.' },
-      { title: '06. Закат', prompt: 'Golden hour lifestyle portrait with natural warm flare.' }
+      { title: '01. Утренний свет', ru: "Утренний свет у окна", prompt: 'Natural morning window light lifestyle portrait, candid relaxed moment.' },
+      { title: '02. Кофейня', ru: "Живой кадр за столиком в кофейне", prompt: 'Candid cafe table moment with natural depth of field.' },
+      { title: '03. Прогулка', ru: "Прогулка по улице днём", prompt: 'Street-level candid walk in soft daylight, natural motion.' },
+      { title: '04. Дома', ru: "Тёплый домашний интерьер", prompt: 'Cozy interior lifestyle frame with warm practical lamps.' },
+      { title: '05. За окном', ru: "Отражение и пасмурный свет", prompt: 'Reflective window-side lifestyle shot with soft overcast light.' },
+      { title: '06. Закат', ru: "Золотой час на закате", prompt: 'Golden hour lifestyle portrait with natural warm flare.' }
     ]},
     {
       id: 'extreme_6', name: '6 экстремальных кадров', description: 'Высокий контраст, скорость и разные позы/дистанции без копирования исходника',
       shots: [
-        { title: '01. Прыжок', prompt: 'Wide full-body action shot of the same person leaping across a concrete gap in mid-air, knees tucked dynamically, arms extended for balance, camera positioned low and to the side. Calm determined focus instead of screaming; do not copy the source framing or head angle.' },
-        { title: '02. Взгляд снизу', prompt: 'Extreme low-angle three-quarter shot from near the ground looking up at the same person standing on a rooftop ledge, chin slightly lowered, composed intense gaze, clouds and steel beams overhead. Change pose and expression away from the reference photo.' },
-        { title: '03. Дождь и блики', prompt: 'Medium-close street frame in heavy night rain with wet asphalt reflections; the same person turns their head over the shoulder with a quiet, alert, neutral-to-wary expression, rain streaks on hair and shoulders. Do not reuse the reference scream or crop.' },
-        { title: '04. Скоростной трекинг', prompt: 'Side-profile tracking shot at medium distance as the same person sprints past a moving train or barrier, leaning forward into the wind with natural motion blur across the background. Distinct body angle and relaxed mouth compared to the reference.' },
-        { title: '05. Узкий коридор', prompt: 'Deep perspective shot down a narrow industrial corridor; the same person walks away or angles diagonally past pipes, head turned slightly in profile with a stoic expression, strong leading lines. Completely different composition from the input image.' },
-        { title: '06. Силуэт в дымке', prompt: 'Backlit atmospheric medium-wide shot through thick smoke and stage haze; the same person stands with hands braced on a railing, head tilted slightly up catching rim light, subtle tired half-smile. Keep identity markers consistent without copying the original frame.' }
+        { title: '01. Прыжок', ru: "Прыжок в воздухе, широкий план", prompt: 'Wide full-body action shot of the same person leaping across a concrete gap in mid-air, knees tucked dynamically, arms extended for balance, camera positioned low and to the side. Calm determined focus instead of screaming; do not copy the source framing or head angle.' },
+        { title: '02. Взгляд снизу', ru: "Ракурс снизу с крыши", prompt: 'Extreme low-angle three-quarter shot from near the ground looking up at the same person standing on a rooftop ledge, chin slightly lowered, composed intense gaze, clouds and steel beams overhead. Change pose and expression away from the reference photo.' },
+        { title: '03. Дождь и блики', ru: "Ночной дождь и блики асфальта", prompt: 'Medium-close street frame in heavy night rain with wet asphalt reflections; the same person turns their head over the shoulder with a quiet, alert, neutral-to-wary expression, rain streaks on hair and shoulders. Do not reuse the reference scream or crop.' },
+        { title: '04. Скоростной трекинг', ru: "Боковой трекинг на скорости", prompt: 'Side-profile tracking shot at medium distance as the same person sprints past a moving train or barrier, leaning forward into the wind with natural motion blur across the background. Distinct body angle and relaxed mouth compared to the reference.' },
+        { title: '05. Узкий коридор', ru: "Глубокая перспектива коридора", prompt: 'Deep perspective shot down a narrow industrial corridor; the same person walks away or angles diagonally past pipes, head turned slightly in profile with a stoic expression, strong leading lines. Completely different composition from the input image.' },
+        { title: '06. Силуэт в дымке', ru: "Контровой свет в дыму", prompt: 'Backlit atmospheric medium-wide shot through thick smoke and stage haze; the same person stands with hands braced on a railing, head tilted slightly up catching rim light, subtle tired half-smile. Keep identity markers consistent without copying the original frame.' }
       ]
     },
     { id: 'emotions_pm', name: 'Эмоции +/−', description: 'Контрастная палитра состояний лица', shots: [
-      { title: '01. Спокойствие', prompt: 'Calm serene expression, soft diffused lighting, subtle facial micro-tension.' },
-      { title: '02. Удивление', prompt: 'Genuine surprised expression, crisp focus on eyes.' },
-      { title: '03. Ирония', prompt: 'Slight knowing smirk, editorial side lighting.' },
-      { title: '04. Сосредоточенность', prompt: 'Deep focused gaze, minimal background.' },
-      { title: '05. Усталость', prompt: 'Subtle weary expression after a long day, honest natural light.' },
-      { title: '06. Восторг', prompt: 'Bright joyful smile with natural eye crinkles, warm highlights.' }
+      { title: '01. Спокойствие', ru: "Спокойное ровное выражение", prompt: 'Calm serene expression, soft diffused lighting, subtle facial micro-tension.' },
+      { title: '02. Удивление', ru: "Живое удивление", prompt: 'Genuine surprised expression, crisp focus on eyes.' },
+      { title: '03. Ирония', ru: "Лёгкая ироничная ухмылка", prompt: 'Slight knowing smirk, editorial side lighting.' },
+      { title: '04. Сосредоточенность', ru: "Глубокая концентрация", prompt: 'Deep focused gaze, minimal background.' },
+      { title: '05. Усталость', ru: "Усталость после съёмки", prompt: 'Subtle weary expression after a long day, honest natural light.' },
+      { title: '06. Восторг', ru: "Искренняя радость", prompt: 'Bright joyful smile with natural eye crinkles, warm highlights.' }
     ]},
     { id: 'cinema_noir', name: 'Кино и нуар', description: 'Глубокие тени, плёночное зерно и драматургия', shots: [
-      { title: '01. Жалюзи', prompt: 'Wide-to-medium noir frame: venetian blind light stripes across a dark room, person leaning against wall in quiet contemplation, no glasses, no screaming.' },
-      { title: '02. Мокрый асфальт', prompt: 'Night detective street scene with wet asphalt reflections, person walking away in three-quarter back view under neon glow, distinct from reference.' },
-      { title: '03. Настольная лампа', prompt: 'Seated chiaroscuro portrait lit by a single warm desk lamp, relaxed chin-on-hand pose, calm noir expression.' },
-      { title: '04. Силуэт у окна', prompt: 'Moody backlit window silhouette standing by rain-streaked glass, dramatic shadows.' },
-      { title: '05. Крупный план', prompt: 'Tight side-angle noir close-up with subtle film grain and composed eyes, neutral closed mouth.' },
-      { title: '06. Дальний план', prompt: 'Wide lonely cinema frame on an empty bridge or platform at night, small human figure in distance.' }
+      { title: '01. Жалюзи', ru: "Полосы света от жалюзи в нуаре", prompt: 'Wide-to-medium noir frame: venetian blind light stripes across a dark room, person leaning against wall in quiet contemplation, no glasses, no screaming.' },
+      { title: '02. Мокрый асфальт', ru: "Ночной проход по мокрому асфальту", prompt: 'Night detective street scene with wet asphalt reflections, person walking away in three-quarter back view under neon glow, distinct from reference.' },
+      { title: '03. Настольная лампа', ru: "Свет настольной лампы в тени", prompt: 'Seated chiaroscuro portrait lit by a single warm desk lamp, relaxed chin-on-hand pose, calm noir expression.' },
+      { title: '04. Силуэт у окна', ru: "Силуэт у окна под дождём", prompt: 'Moody backlit window silhouette standing by rain-streaked glass, dramatic shadows.' },
+      { title: '05. Крупный план', ru: "Крупный нуар-портрет в профиль", prompt: 'Tight side-angle noir close-up with subtle film grain and composed eyes, neutral closed mouth.' },
+      { title: '06. Дальний план', ru: "Одинокий общий план ночью", prompt: 'Wide lonely cinema frame on an empty bridge or platform at night, small human figure in distance.' }
     ]},
     { id: 'lookbook', name: 'Lookbook', description: 'Подача образа, посадки и фактур одежды', shots: [
-      { title: '01. Фронт', prompt: 'Clean lookbook front pose showing full silhouette and outfit.' },
-      { title: '02. Оборот', prompt: 'Back three-quarter lookbook pose showing cut and back details.' },
-      { title: '03. Ворот и плечи', prompt: 'Upper-body lookbook detail shot of collar and fabric weave.' },
-      { title: '04. Руки и аксессуары', prompt: 'Close-up of sleeves, cuffs, and styling details.' },
-      { title: '05. Шаг', prompt: 'Walking lookbook frame showing natural fabric drape.' },
-      { title: '06. Сидя', prompt: 'Seated lookbook pose with clean studio framing.' }
+      { title: '01. Фронт', ru: "Посадка образа спереди", prompt: 'Clean lookbook front pose showing full silhouette and outfit.' },
+      { title: '02. Оборот', ru: "Вид сзади 3/4", prompt: 'Back three-quarter lookbook pose showing cut and back details.' },
+      { title: '03. Ворот и плечи', ru: "Детали ворота и плеч", prompt: 'Upper-body lookbook detail shot of collar and fabric weave.' },
+      { title: '04. Руки и аксессуары', ru: "Манжеты, руки и детали", prompt: 'Close-up of sleeves, cuffs, and styling details.' },
+      { title: '05. Шаг', ru: "Проходка, пластика ткани", prompt: 'Walking lookbook frame showing natural fabric drape.' },
+      { title: '06. Сидя', ru: "Посадка сидя в кадре", prompt: 'Seated lookbook pose with clean studio framing.' }
     ]},
     { id: 'macro_story', name: 'Макро и детали', description: 'Фокус на текстурах, стекле, металле и свете', shots: [
-      { title: '01. Глаза и свет', prompt: 'Tight macro eye-level framing with crisp realistic catchlights and natural eyelashes.' },
-      { title: '02. Ткань', prompt: 'Extreme close-up of textile weave and stitching on the outfit.' },
-      { title: '03. Блики', prompt: 'Shallow depth-of-field bokeh highlights around subject.' },
-      { title: '04. Кромка', prompt: 'Edge-focused macro shot with razor-thin depth of field.' },
-      { title: '05. Капли', prompt: 'Fine water droplets on skin and clothing catching studio rim light.' },
-      { title: '06. Композит', prompt: 'Balanced macro-inspired portrait framing.' }
+      { title: '01. Глаза и свет', ru: "Макро глаз и бликов", prompt: 'Tight macro eye-level framing with crisp realistic catchlights and natural eyelashes.' },
+      { title: '02. Ткань', ru: "Фактура и швы ткани", prompt: 'Extreme close-up of textile weave and stitching on the outfit.' },
+      { title: '03. Блики', ru: "Боке и световые пятна", prompt: 'Shallow depth-of-field bokeh highlights around subject.' },
+      { title: '04. Кромка', ru: "Резкость по кромке детали", prompt: 'Edge-focused macro shot with razor-thin depth of field.' },
+      { title: '05. Капли', ru: "Капли воды на коже и ткани", prompt: 'Fine water droplets on skin and clothing catching studio rim light.' },
+      { title: '06. Композит', ru: "Итоговый макро-композит", prompt: 'Balanced macro-inspired portrait framing.' }
     ]}
   ];
 
@@ -501,6 +507,9 @@
     slots: Array.from({ length: 6 }, () => ({ status: 'idle', image: null, error: null, meta: null })),
     refDataUrl: null,
     charDesc: '',
+    charDescRu: '',
+    charDescRuSource: '',
+    exportCounter: 33,
     autoCharDesc: null,
     identityLock: true,
     antiUncanny: true,
@@ -569,6 +578,9 @@
     return await idbSet('app_state', {
       activePresetId: state.activePresetId,
       charDesc: state.charDesc,
+      charDescRu: state.charDescRu,
+      charDescRuSource: state.charDescRuSource,
+      exportCounter: state.exportCounter,
       autoCharDesc: state.autoCharDesc,
       identityLock: state.identityLock,
       antiUncanny: state.antiUncanny,
@@ -586,6 +598,9 @@
     if (!snap) return;
     if (snap.activePresetId && PRESETS.some(p => p.id === snap.activePresetId)) state.activePresetId = snap.activePresetId;
     state.charDesc = snap.charDesc || '';
+    state.charDescRu = typeof snap.charDescRu === 'string' ? snap.charDescRu : '';
+    state.charDescRuSource = snap.charDescRuSource ?? state.charDesc;
+    if (Number.isSafeInteger(snap.exportCounter) && snap.exportCounter >= 0) state.exportCounter = snap.exportCounter;
     state.autoCharDesc = snap.autoCharDesc?.text === state.charDesc ? snap.autoCharDesc : null;
     if (typeof snap.identityLock === 'boolean') state.identityLock = snap.identityLock;
     if (typeof snap.antiUncanny === 'boolean') state.antiUncanny = snap.antiUncanny;
@@ -604,6 +619,14 @@
   const currentPreset = () => PRESETS.find(p => p.id === state.activePresetId) || PRESETS[0];
   const findChar = (id) => state.characters.find(c => c.id === id) || null;
   const cleanDesc = (txt) => (txt || '').replace(/^\s*(?:[-•#]+\s*)/gm, '').replace(/[*#`]+/g, '').replace(/\s+/g, ' ').trim();
+
+  function syncDescriptionTranslation() {
+    if (state.charDescRuSource !== state.charDesc) {
+      state.charDescRu = '';
+      state.charDescRuSource = state.charDesc;
+    }
+    $('charDescRuInput').value = state.charDescRu;
+  }
 
   function syncAuthInputs() {
     const p = state.auth.provider;
@@ -899,7 +922,7 @@
     } else if (target.kind === 'reference') {
       state.refDataUrl = frame.image;
       const ch = findChar(frame.ch?.id || frame.item?.characterId || frame.meta?.characterId);
-      if (ch) { state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; }
+      if (ch) { state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; syncDescriptionTranslation(); }
       renderRefPreview(); switchTab('studio');
     } else return;
     renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
@@ -1022,7 +1045,7 @@
       if (state.charDesc !== desc || state.autoCharDesc?.id !== charId) {
         state.charDesc = desc;
         state.autoCharDesc = desc ? { id: charId, text: desc } : null;
-        $('charDescInput').value = desc;
+        $('charDescInput').value = desc; syncDescriptionTranslation();
         await persistAppState();
       }
     }
@@ -1141,6 +1164,8 @@
       const auth = { ...state.auth };
       const desc = await resolveCharacterDescription(preset, charId);
       const fullPrompt = buildFullPrompt(preset, shot, Boolean(refSource), index, desc);
+      const descriptionRu = cleanDesc(desc) === cleanDesc(state.charDescRuSource) ? state.charDescRu : '';
+      const promptFlags = { identityLock: Boolean(refSource) && state.identityLock, antiUncanny: state.antiUncanny };
       const imgUrl = await generateImageWithRetry(fullPrompt, refSource, auth, attempt => {
         state.slots[index].retryAttempt = attempt;
         renderResultsGrid();
@@ -1149,7 +1174,7 @@
         presetId: preset.id, presetName: preset.name,
         slotIndex: index + 1, slotTitle: shot.title,
         provider: auth.provider, createdAt: new Date().toISOString(),
-        prompt: fullPrompt, favorite: Boolean(prevMeta.favorite), characterId: charId
+        prompt: fullPrompt, descriptionEn: desc, descriptionRu, promptFlags, favorite: Boolean(prevMeta.favorite), characterId: charId
       };
       state.slots[index] = { status: 'done', image: imgUrl, error: null, meta };
       const item = { id: `${Date.now()}_${index}`, image: imgUrl, ...meta };
@@ -1217,29 +1242,153 @@
   const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; } return t; })();
   function crc32(bytes) { let c = -1; for (let i = 0; i < bytes.length; i++) c = (c >>> 8) ^ CRC_TABLE[(c ^ bytes[i]) & 0xff]; return (c ^ -1) >>> 0; }
 
-  async function downloadZip() {
-    const files = [];
-    for (let i = 0; i < state.slots.length; i++) {
-      const img = state.slots[i]?.image; if (!img) continue;
-      files.push({ name: `${currentPreset().id}_${i + 1}.png`, data: new Uint8Array(await (await dataUrlToBlob(img)).arrayBuffer()) });
+
+  function safeFilePart(value) {
+    return String(value || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g,' ').replace(/[. ]+$/g,'').trim().slice(0,100) || 'Серия';
+  }
+  function getSeriesCharacterName(slots = state.slots, preset = currentPreset()) {
+    if (preset.isProduct) return 'Предметная съёмка';
+    const ids = [...new Set(slots.filter(s => s?.image).map(s => s.meta?.characterId).filter(Boolean))];
+    if (ids.length > 1) return 'Несколько персонажей';
+    return findChar(ids[0] || state.activeCharId)?.name || 'Без персонажа';
+  }
+  function loadExportImage(src) {
+    return new Promise((resolve,reject) => {
+      const img = new Image();
+      const timer = setTimeout(() => reject(new Error('Таймаут загрузки кадра')), 15000);
+      img.onload = () => {clearTimeout(timer); resolve(img);};
+      img.onerror = () => {clearTimeout(timer); reject(new Error('Ошибка загрузки кадра'));};
+      if (/^https?:/i.test(src)) img.crossOrigin = 'anonymous';
+      img.src = src;
+    });
+  }
+  function exportText(ctx, text, x, y, maxWidth) {
+    let v = String(text || '');
+    while (ctx.measureText(v).width > maxWidth && v.length > 1) v = v.slice(0,-2)+'…';
+    ctx.fillText(v, x, y, maxWidth);
+  }
+  async function buildContactSheetDataUrl(slots = state.slots.map(s => ({...s})), preset = currentPreset()) {
+    const charName = getSeriesCharacterName(slots,preset);
+    const cellW = 512, cellH = 512, labelH = 44, gap = 18, pad = 24, headerH = 82;
+    const canvas = document.createElement('canvas');
+    canvas.width = pad*2 + cellW*3 + gap*2;
+    canvas.height = pad*2 + headerH + 2*(cellH+labelH) + gap;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#0b0d13'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = '#eef2ff'; ctx.font = 'bold 28px Inter, system-ui, sans-serif';
+    exportText(ctx,'Контакт-лист 3×2 · '+charName+' — '+preset.name,pad,pad+30,canvas.width-2*pad);
+    ctx.fillStyle = '#9aa6c4'; ctx.font = '16px Inter, system-ui, sans-serif';
+    ctx.fillText(APP_VERSION+' · '+new Date().toLocaleString('ru-RU'),pad,pad+58);
+    for(let i=0;i<6;i++) {
+      const col=i%3,row=Math.floor(i/3),x=pad+col*(cellW+gap),y=pad+headerH+row*(cellH+labelH+gap);
+      ctx.fillStyle='#131722';ctx.fillRect(x,y,cellW,cellH+labelH);
+      const slot=slots[i];
+      if(slot?.image){
+        try {
+          const image=await loadExportImage(slot.image);
+          const scale=Math.min(cellW/image.naturalWidth,cellH/image.naturalHeight);
+          const dw=image.naturalWidth*scale, dh=image.naturalHeight*scale;
+          ctx.drawImage(image,x+(cellW-dw)/2,y+(cellH-dh)/2,dw,dh);
+        } catch {ctx.fillStyle='#fca5a5';ctx.font='18px Inter, sans-serif';ctx.fillText('Ошибка загрузки кадра',x+20,y+cellH/2);}
+      } else {
+        ctx.fillStyle='#9aa6c4';ctx.font='18px Inter, system-ui, sans-serif';ctx.fillText('Пустой слот',x+20,y+cellH/2);
+      }
+      ctx.fillStyle='#eef2ff';ctx.font='bold 17px Inter, system-ui, sans-serif';
+      exportText(ctx,slot?.meta?.slotTitle || preset.shots[i]?.title || ('Кадр #'+(i+1)),x+12,y+cellH+28,cellW-24);
     }
-    if (!files.length) return alert('Нет сгенерированных кадров для ZIP.');
+    return canvas.toDataURL('image/png');
+  }
+  async function downloadContactSheet() {
+    const slots=state.slots.map(s=>({...s})),preset=currentPreset();
+    if(!slots.some(s=>s?.image)) return alert('Нет готовых кадров для контакт-листа.');
+    const data=await buildContactSheetDataUrl(slots,preset);
+    downloadDataUrl(data,safeFilePart(getSeriesCharacterName(slots,preset))+'_'+safeFilePart(preset.name)+'_contact_sheet.png');
+  }
+  function buildPromptsAndVideoScriptText(preset,charName,folderNum,slots=state.slots) {
+    const descEn=cleanDesc(state.charDesc);
+    const descRu=state.charDescRuSource===state.charDesc?cleanDesc(state.charDescRu):'';
+    const lines=[
+      'FOLDER: '+charName+' '+preset.name+' '+folderNum,
+      'VERSION: '+APP_VERSION,
+      'DATE: '+new Date().toLocaleString('ru-RU'),
+      'REFERENCE DESC (EN): '+(descEn||'Not specified'),
+      'REFERENCE DESC (RU): '+(descRu||'Перевод не задан'),
+      '', '============================================================',
+      '1. FRAME PROMPTS (EN + RU)', '============================================================'
+    ];
+    preset.shots.forEach((shot,i)=>{
+      const slot=slots[i],meta=slot?.meta||{};
+      const subject = meta.descriptionEn ?? descEn;
+      const subjectRu = meta.descriptionRu ?? (cleanDesc(subject)===descEn?descRu:'');
+      const finalEn=meta.prompt || buildFullPrompt(preset,shot,Boolean(state.refDataUrl||slot?.image),i,subject);
+      const sourceShot=(PRESETS.find(p=>p.id===meta.presetId)?.shots||[]).find(sh=>sh.title===meta.slotTitle)||shot;
+      const identity=meta.promptFlags?.identityLock ?? (!preset.isProduct && Boolean(state.refDataUrl||slot?.image) && state.identityLock);
+      const realism=meta.promptFlags?.antiUncanny ?? state.antiUncanny;
+      const ruSummary=[sourceShot.ru||sourceShot.title,subjectRu?'Описание: '+subjectRu:null,
+        preset.isProduct?'Сохранить форму, комплектацию и цвет предмета.':identity?'Сохранить внешность, пропорции и одежду.':null,
+        !preset.isProduct&&realism?'Реалистичная текстура кожи, без пластика.':null].filter(Boolean).join(' ');
+      lines.push('', '['+String(i+1).padStart(2,'0')+'] '+(meta.slotTitle||shot.title),
+        'STATUS: '+(slot?.image?'EXPORTED':'NO FRAME — planned prompt'), 'EN: '+finalEn, 'RU (кратко): '+ruSummary);
+    });
+    const multiple=charName==='Несколько персонажей';
+    const enLock=preset.isProduct?'Preserve the exact object, its proportions, colors and details.':multiple?'Keep each visible subject consistent with its own frame and reference.':'Strict identity, proportions and outfit lock on '+charName+(descEn?' ('+descEn+')':'')+'.';
+    const ruLock=preset.isProduct?'Сохранить форму, цвет, комплектацию и детали предмета.':multiple?'Сохранить внешность каждого персонажа по его собственному кадру и референсу.':'Жёсткое удержание внешности, пропорций и одежды '+charName+(descRu?' ('+descRu+')':'')+'.';
+    lines.push('','============================================================','2. VERTICAL VIDEO SCRIPT — 10s, 9:16 (EN + RU)','============================================================',
+      'EN: 9:16, 10 seconds. '+enLock+' Real 35mm camera motion, natural textures, no morphing or plastic CGI.',
+      '- 0.0–3.3s (Shots 01–02): Establishing angle and a smooth camera approach.',
+      '- 3.3–6.8s (Shots 03–04): Change angle and show natural movement or detail.',
+      '- 6.8–10.0s (Shots 05–06): Atmospheric finish with coherent scale, texture and light.',
+      '', 'RU: 9:16, 10 секунд. '+ruLock+' Живая операторская съёмка, натуральная фактура, без морфинга.',
+      '- 0.0–3.3 сек (кадры 01–02): завязка, плавный подход камеры.',
+      '- 3.3–6.8 сек (кадры 03–04): смена ракурса, естественная динамика и детали.',
+      '- 6.8–10.0 сек (кадры 05–06): финальный акцент, неизменные пропорции и свет.',
+      '', 'Примечание: текст — сценарная заготовка для видеогенератора, не готовое видео. Отсутствующие кадры не включены в архив.');
+    return lines.join('\n');
+  }
+  function imageExtension(mime) {
+    return ({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/avif':'avif','image/bmp':'bmp','image/svg+xml':'svg'})[String(mime||'').toLowerCase().split(';')[0]]||'img';
+  }
+  let zipExportRunning=false;
+
+  async function downloadZip() {
+    if(zipExportRunning) return;
+    zipExportRunning=true;
+    const btn=$('downloadZipBtn'), priorText=btn.textContent;
+    btn.disabled=true; btn.textContent='Подготовка ZIP…';
+    try {
+    const slots=state.slots.map(s=>({...s})), preset=currentPreset();
+    if (!slots.some(s=>s?.image)) return alert('Нет сгенерированных кадров для ZIP.');
+    const charName=safeFilePart(getSeriesCharacterName(slots,preset));
+    const presetName=safeFilePart(preset.name), num=state.exportCounter+1;
+    const folder=charName+' '+presetName+' '+num, files=[];
+    const scriptText=buildPromptsAndVideoScriptText(preset,charName,num,slots);
+    for(let i=0;i<slots.length;i++){
+      const img=slots[i]?.image; if(!img) continue;
+      const blob=await dataUrlToBlob(img);
+      if(!blob.size) throw new Error('Пустой кадр '+(i+1));
+      const title=safeFilePart(slots[i]?.meta?.slotTitle||preset.shots[i]?.title||('frame_'+(i+1))).replace(/\s+/g,'_');
+      files.push({name:folder+'/'+String(i+1).padStart(2,'0')+'_'+title+'.'+imageExtension(blob.type),data:new Uint8Array(await blob.arrayBuffer())});
+    }
+    files.push({name:folder+'/prompts_and_video_script.txt',data:new TextEncoder().encode('\uFEFF'+scriptText)});
+    
     const enc = new TextEncoder(), parts = [], central = []; let offset = 0;
     for (const f of files) {
       const nb = enc.encode(f.name), crc = crc32(f.data);
       const local = new Uint8Array(30 + nb.length); const lv = new DataView(local.buffer);
-      lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint32(14, crc, true); lv.setUint32(18, f.data.length, true); lv.setUint32(22, f.data.length, true); lv.setUint16(26, nb.length, true);
+      lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6,0x0800,true); lv.setUint32(14, crc, true); lv.setUint32(18, f.data.length, true); lv.setUint32(22, f.data.length, true); lv.setUint16(26, nb.length, true);
       local.set(nb, 30); parts.push(local, f.data);
       const cen = new Uint8Array(46 + nb.length); const cv = new DataView(cen.buffer);
-      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint32(16, crc, true); cv.setUint32(20, f.data.length, true); cv.setUint32(24, f.data.length, true); cv.setUint16(28, nb.length, true); cv.setUint32(42, offset, true);
+      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8,0x0800,true); cv.setUint32(16, crc, true); cv.setUint32(20, f.data.length, true); cv.setUint32(24, f.data.length, true); cv.setUint16(28, nb.length, true); cv.setUint32(42, offset, true);
       cen.set(nb, 46); central.push(cen); offset += local.length + f.data.length;
     }
     const centralSize = central.reduce((s, a) => s + a.length, 0);
     const eocd = new Uint8Array(22); const ev = new DataView(eocd.buffer);
     ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true); ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
     const url = URL.createObjectURL(new Blob([...parts, ...central, eocd], { type: 'application/zip' }));
-    downloadDataUrl(url, `${currentPreset().id}_pack.zip`);
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    downloadDataUrl(url, folder+'.zip');
+    setTimeout(() => URL.revokeObjectURL(url),4000);
+    state.exportCounter=num; await persistAppState();
+    } finally {zipExportRunning=false; btn.disabled=false; btn.textContent=priorText;}
   }
 
   function renderLibrary() {
@@ -1351,12 +1500,49 @@
       card.innerHTML = `<div class="slot-media"><img src="${escapeHtml(ph.image)}" alt="${escapeHtml(ph.hint || '')}"/></div><div class="slot-body"><div class="muted">${escapeHtml(ph.hint || 'без пометки')}</div><div class="slot-actions"><button type="button">В референс</button><button type="button">Удалить</button></div></div>`;
       card.querySelector('img').onclick = () => openLightbox(`${ch.name} — ${ph.hint || ''}`, ph.image);
       const [useBtn, delBtn] = card.querySelectorAll('button');
-      useBtn.onclick = () => { state.refDataUrl = ph.image; state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; renderRefPreview(); switchTab('studio'); };
+      useBtn.onclick = () => { state.refDataUrl = ph.image; state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; syncDescriptionTranslation(); renderRefPreview(); switchTab('studio'); };
       delBtn.onclick = async () => { photos.splice(idx, 1); renderCharEditor(); renderCharactersList(); await persistAppState(); };
       const address = {kind:'character',charId:ch.id,section:state.activeCharSection};
       bindCardDrag(card,{...address,id:ph.id},{...address,beforeId:ph.id});
       grid.appendChild(card);
     });
+  }
+
+  // Translation uses the already configured OpenAI API. No hidden third-party fallback.
+  async function translateEnToRu(text) {
+    const src = cleanDesc(text);
+    if (!src) return '';
+    pullAuthInputs();
+    const key = state.auth.openaiKey;
+    if (!key) throw new Error('Для перевода укажите существующий API-ключ OpenAI. Русское описание можно заполнить вручную.');
+    const root = state.auth.openaiBaseUrl || PROVIDERS.openai.baseUrl;
+    const res = await fetch(root + '/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: PROVIDERS.openai.visionModel, messages: [
+        { role: 'system', content: 'Translate the following English image/video description into natural, concise Russian without markdown. Return only the translation. Preserve the details and do not add new ones.' },
+        { role: 'user', content: src }
+      ] })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error?.message || 'OpenAI HTTP ' + res.status);
+    const ru = cleanDesc(data?.choices?.[0]?.message?.content || '');
+    if (!ru) throw new Error('Пустой ответ перевода.');
+    return ru;
+  }
+  async function updateRussianDescription(source) {
+    const btn = $('translateDescBtn'), priorText = btn.textContent;
+    if (btn.disabled) return;
+    if (!cleanDesc(source)) return alert('Сначала введите английское описание.');
+    const previousRu = state.charDescRu;
+    btn.disabled = true; btn.textContent = 'Перевод...';
+    try {
+      const ru = await translateEnToRu(source);
+      if (state.charDesc === source && state.charDescRu === previousRu) {
+        state.charDescRu = ru; state.charDescRuSource = source;
+        syncDescriptionTranslation(); await persistAppState();
+      }
+    } finally { btn.disabled = false; btn.textContent = priorText; }
   }
 
   async function runVisionDescription(dataUrl, btn) {
@@ -1457,15 +1643,25 @@
   };
   $('describeCharBtn').onclick = async () => {
     if (!state.refDataUrl) return alert('Сначала загрузите фото персонажа.');
-    try { const txt = await runVisionDescription(state.refDataUrl, $('describeCharBtn')); if (txt) { state.autoCharDesc = null; state.charDesc = txt; $('charDescInput').value = txt; await persistAppState(); } } catch (e) { alert(e.message); }
+    try {
+      const txt = await runVisionDescription(state.refDataUrl, $('describeCharBtn'));
+      if (txt) {
+        state.autoCharDesc = null; state.charDesc = txt; $('charDescInput').value = txt;
+        syncDescriptionTranslation(); await persistAppState();
+        try { await updateRussianDescription(txt); } catch (e) { alert('Английское описание сохранено. Ошибка перевода: ' + e.message); }
+      }
+    } catch (e) { alert(e.message); }
   };
   $('identityLockChk').onchange = () => { state.identityLock = $('identityLockChk').checked; persistAppState(); };
   $('antiUncannyChk').onchange = () => { state.antiUncanny = $('antiUncannyChk').checked; persistAppState(); };
-  $('charDescInput').oninput = () => { state.autoCharDesc = null; state.charDesc = $('charDescInput').value; persistAppState(); };
+  $('charDescInput').oninput = () => { state.autoCharDesc = null; state.charDesc = $('charDescInput').value; syncDescriptionTranslation(); persistAppState(); };
+  $('charDescRuInput').oninput = () => { state.charDescRu = $('charDescRuInput').value; state.charDescRuSource = state.charDesc; persistAppState(); };
+  $('translateDescBtn').onclick = () => updateRussianDescription(state.charDesc).catch(e => alert('Ошибка перевода: ' + e.message));
   $('cropPinsBtn').onclick = () => cropPinsToSlots().catch(e => alert(e.message));
   $('resetPinsBtn').onclick = () => { state.pins = DEFAULT_PINS.map(p => ({ ...p })); renderRefPreview(); persistAppState(); };
   $('generateSeriesBtn').onclick = generateSeries;
-  $('downloadZipBtn').onclick = downloadZip;
+  $('contactSheetBtn').onclick = () => downloadContactSheet().catch(e=>alert('Ошибка контакт-листа: '+e.message));
+  $('downloadZipBtn').onclick = () => downloadZip().catch(e=>alert('Ошибка ZIP: '+e.message));
 
   document.querySelectorAll('[data-lib-filter]').forEach(b => b.onclick = () => {
     document.querySelectorAll('[data-lib-filter]').forEach(x => x.classList.toggle('active', x === b));
@@ -1522,7 +1718,7 @@
   $('useCharInStudioBtn').onclick = () => {
     const ch = findChar(state.activeCharId); if (!ch) return;
     state.refDataUrl = ch.image || ch.sections.refs[0]?.image || null;
-    state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc;
+    state.autoCharDesc = null; state.charDesc = ch.desc || ''; $('charDescInput').value = state.charDesc; syncDescriptionTranslation();
     renderRefPreview(); switchTab('studio');
   };
   document.querySelectorAll('#charSectionPills .chip').forEach(b => b.onclick = () => { state.activeCharSection = b.dataset.csec; renderCharEditor(); });
@@ -1540,7 +1736,7 @@
   };
 
   $('exportJsonBtn').onclick = () => {
-    const blob = new Blob([JSON.stringify({ version: APP_VERSION, activePresetId: state.activePresetId, charDesc: state.charDesc, autoCharDesc: state.autoCharDesc, pins: state.pins, slots: state.slots, refDataUrl: state.refDataUrl, activeCharId: state.activeCharId, activeCharSection: state.activeCharSection, library: state.library, characters: state.characters }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: APP_VERSION, activePresetId: state.activePresetId, charDesc: state.charDesc, charDescRu: state.charDescRu, charDescRuSource: state.charDescRuSource, exportCounter: state.exportCounter, autoCharDesc: state.autoCharDesc, pins: state.pins, slots: state.slots, refDataUrl: state.refDataUrl, activeCharId: state.activeCharId, activeCharSection: state.activeCharSection, library: state.library, characters: state.characters }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); downloadDataUrl(url, `photoshoot_backup_${Date.now()}.json`); setTimeout(() => URL.revokeObjectURL(url), 3000);
   };
   $('importJsonBtn').onclick = () => $('importJsonInput').click();
@@ -1552,6 +1748,9 @@
         const d = JSON.parse(rd.result);
         if (d.activePresetId && PRESETS.some(p => p.id === d.activePresetId)) state.activePresetId = d.activePresetId;
         state.charDesc = d.charDesc || '';
+        state.charDescRu = typeof d.charDescRu === 'string' ? d.charDescRu : '';
+        state.charDescRuSource = d.charDescRuSource ?? state.charDesc;
+        if (Number.isSafeInteger(d.exportCounter) && d.exportCounter >= 0) state.exportCounter = Math.max(state.exportCounter, d.exportCounter);
         state.autoCharDesc = d.autoCharDesc?.text === state.charDesc ? d.autoCharDesc : null;
         if (Array.isArray(d.pins) && d.pins.length === 6) state.pins = d.pins;
         if (Array.isArray(d.library)) state.library = d.library;
@@ -1560,7 +1759,7 @@
         if (typeof d.refDataUrl === 'string' || d.refDataUrl === null) state.refDataUrl = d.refDataUrl;
         if (findChar(d.activeCharId)) state.activeCharId = d.activeCharId;
         if (CHAR_SECTIONS.includes(d.activeCharSection)) state.activeCharSection = d.activeCharSection;
-        $('charDescInput').value = state.charDesc;
+        $('charDescInput').value = state.charDesc; syncDescriptionTranslation();
         renderPresets(); renderStudioMeta(); renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
         await persistAppState(); alert('Бэкап импортирован.');
       } catch (e) { alert('Ошибка чтения JSON: ' + e.message); }
@@ -1574,7 +1773,7 @@
   (async function init() {
     await loadAuth(); await loadAppState(); syncAuthInputs();
     if (state.activeCharId) await resolveCharacterDescription(currentPreset(), state.activeCharId);
-    $('charDescInput').value = state.charDesc; $('identityLockChk').checked = state.identityLock; $('antiUncannyChk').checked = state.antiUncanny;
+    $('charDescInput').value = state.charDesc; syncDescriptionTranslation(); $('identityLockChk').checked = state.identityLock; $('antiUncannyChk').checked = state.antiUncanny;
     renderPresets(); renderStudioMeta(); renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
     checkUpdates(true);
   })();
