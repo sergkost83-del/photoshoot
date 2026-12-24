@@ -170,7 +170,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.23-9</span>
+        <span class="badge" id="versionBadge">v2026.12.24-10</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -386,7 +386,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.23-9';
+  const APP_VERSION = 'v2026.12.24-10';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -490,7 +490,7 @@
     {
     "id": "duo",
     "name": "Вдвоём",
-    "description": "Два персонажа в одном кадре: рядом, конфликт, низкий полный рост, через плечо, спина к спине и крупный дуэт",
+    "description": "9 кадров двух персонажей: рядом, конфликт, полный рост, через плечо, спина к спине, крупный портрет, дурачатся и после тусовки",
     "isDuo": true,
     "shots": [
         {
@@ -522,7 +522,22 @@
             "title": "06. Двойной портрет крупно",
             "ru": "Плотный крупный дуэт двух персонажей с живой фактурой кожи",
             "prompt": "Tight close-up double portrait of both distinct people framed together with dramatic rim lighting, natural skin pores, authentic catchlights, subtle 35mm film grain, zero face blending."
-        }
+        },
+{
+    "title": "07. Дурачатся на камеру крупно",
+    "ru": "Крупный план, оба дурачатся в объектив, живая мимика",
+    "prompt": "Tight close-up candid shot of both distinct people goofing around right into the camera lens. Playful silly faces, raised eyebrows, squints, genuine laughter, natural skin pores, unretouched 35mm grain, zero face blending between Subject A (left) and Subject B (right)."
+},
+{
+    "title": "08. Дурачатся на телефон (3/4, полный рост)",
+    "ru": "В полный рост в 3/4, позируют и дурачатся на смартфон",
+    "prompt": "Full-body three-quarter candid shot of both distinct people posing and goofing around toward a smartphone camera angle. Dynamic playful stances, tilted shoulders, relaxed natural proportions, clear separation of faces, hair, and outfits."
+},
+{
+    "title": "09. После тусовки в упор",
+    "ru": "Крупный план вплотную, растрёпанные, пот, потёкшая тушь, слипшиеся волосы, но довольные",
+    "prompt": "Extreme close-up after-party candid portrait with both people pressed close together looking straight into the camera, occasional playful goofiness. Tipsy glazed eyes, messy tousled hair with sweaty clumped strands, smudged mascara, glistening sweat on skin, genuine happy grins, raw flash photography, realistic pores, zero plastic CGI."
+}
     ]
 },
     { id: 'emotions_pm', name: 'Эмоции +/−', description: 'Контрастная палитра состояний лица', shots: [
@@ -561,7 +576,7 @@
 
   const state = {
     activePresetId: PRESETS[0].id,
-    slots: Array.from({ length: 6 }, () => ({ status: 'idle', image: null, error: null, meta: null })),
+    slots: PRESETS[0].shots.map(() => ({ status: 'idle', image: null, error: null, meta: null })),
     refDataUrl: null,
     refDataUrlB: null,
     duoCharIdA: '', charBId: '', duoNameA: '', duoNameB: '', charDescB: '', lastDuoExport: null,
@@ -667,7 +682,7 @@
     if (Array.isArray(snap.pins) && snap.pins.length === 6) state.pins = snap.pins;
     if (Array.isArray(snap.library)) state.library = snap.library.map(x => ({ ...x, favorite: Boolean(x.favorite), characterId: x.characterId || '' }));
     if (Array.isArray(snap.characters)) state.characters = snap.characters.map(normalizeCharacter);
-    if (Array.isArray(snap.slots) && snap.slots.length === 6) state.slots = snap.slots.map(s => s && typeof s === 'object' ? { ...s, status: s.status === 'loading' ? (s.image ? 'done' : 'idle') : s.status } : emptySlot());
+    state.slots = normalizePresetSlots(snap.slots, currentPreset());
     if (typeof snap.refDataUrl === 'string') state.refDataUrl = snap.refDataUrl;
     restoreDuoState(snap);
     if (findChar(snap.activeCharId)) state.activeCharId = snap.activeCharId;
@@ -678,6 +693,14 @@
   const $ = (id) => document.getElementById(id);
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const currentPreset = () => PRESETS.find(p => p.id === state.activePresetId) || PRESETS[0];
+  function normalizePresetSlots(saved,preset) {
+    return preset.shots.map((_,i)=>{
+      const s=Array.isArray(saved)?saved[i]:null;
+      return s && typeof s==='object'?{...s,status:s.status==='loading'?(s.image?'done':'idle'):s.status||'idle'}:emptySlot();
+    });
+  }
+  function seriesButtonLabel(preset=currentPreset()) {return 'Создать серию ('+preset.shots.length+' кадров)';}
+  function sheetGridLabel(preset=currentPreset()) {return '3×'+Math.ceil(preset.shots.length/3);}
   const findChar = (id) => state.characters.find(c => c.id === id) || null;
   const cleanDesc = (txt) => (txt || '').replace(/^\s*(?:[-•#]+\s*)/gm, '').replace(/[*#`]+/g, '').replace(/\s+/g, ' ').trim();
 
@@ -725,11 +748,11 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'preset-item' + (preset.id === state.activePresetId ? ' active' : '');
-      btn.innerHTML = `<div class="preset-head"><span>${preset.name}</span><span class="muted">6 кадров</span></div><div class="muted">${preset.description}</div>`;
+      btn.innerHTML = `<div class="preset-head"><span>${preset.name}</span><span class="muted">${preset.shots.length} кадров</span></div><div class="muted">${preset.description}</div>`;
       btn.onclick = () => {
         if ($('generateSeriesBtn').disabled || state.slots.some(s => s.status === 'loading')) return;
         state.activePresetId = preset.id;
-        state.slots = Array.from({ length: 6 }, () => ({ status: 'idle', image: null, error: null, meta: null }));
+        state.slots = normalizePresetSlots(null,preset);
         renderPresets(); renderStudioMeta(); renderResultsGrid(); persistAppState();
       };
       box.appendChild(btn);
@@ -740,6 +763,8 @@
     const p = currentPreset();
     $('activePresetTitle').textContent = p.name;
     $('activePresetDesc').textContent = p.description;
+    if(!$('generateSeriesBtn').disabled)$('generateSeriesBtn').textContent=seriesButtonLabel(p);
+    $('contactSheetBtn').textContent='Контакт-лист '+sheetGridLabel(p);
     $('calibrationBox').classList.toggle('hidden', !p.calibration);
     renderRefPreview();
   }
@@ -1330,14 +1355,15 @@
     const btn = $('generateSeriesBtn');
     if (btn.disabled || state.slots.some(s => s.status === 'loading')) return;
     if (currentPreset().isDuo && (!state.refDataUrl || !state.refDataUrlB || state.refDataUrl===state.refDataUrlB || (state.duoCharIdA&&state.duoCharIdA===state.charBId))) return alert('Для «Вдвоём» нужны два разных референса A и B.');
+    const total=currentPreset().shots.length;
     btn.disabled = true;
     try {
-      for (let i = 0; i < 6; i++) {
-        btn.textContent = `Генерация ${i + 1}/6...`;
+      for (let i = 0; i < total; i++) {
+        btn.textContent = `Генерация ${i + 1}/${total}...`;
         await generateSlot(i);
-        if (i < 5) await waitMs(500);
+        if (i < total-1) await waitMs(500);
       }
-    } finally { btn.disabled = false; btn.textContent = 'Создать серию (6 кадров)'; renderResultsGrid(); }
+    } finally { btn.disabled = false; btn.textContent = seriesButtonLabel(); renderResultsGrid(); }
   }
 
   function importToSlot(index) {
@@ -1419,15 +1445,16 @@
     const cellW = 512, cellH = 512, labelH = 44, gap = 18, pad = 24, headerH = 82;
     const canvas = document.createElement('canvas');
     canvas.width = pad*2 + cellW*3 + gap*2;
-    canvas.height = pad*2 + headerH + 2*(cellH+labelH) + gap;
+    const rows=Math.ceil(preset.shots.length/3);
+    canvas.height = pad*2 + headerH + rows*(cellH+labelH) + (rows-1)*gap;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#0b0d13'; ctx.fillRect(0,0,canvas.width,canvas.height);
     ctx.fillStyle = '#eef2ff'; ctx.font = 'bold 28px Inter, system-ui, sans-serif';
     const sheetTitle=preset.isDuo?duoFolderName(getSeriesDuoPair(slots),duoNumber??duoContactNumber(slots,getSeriesDuoPair(slots))):charName+' — '+preset.name;
-    exportText(ctx,'Контакт-лист 3×2 · '+sheetTitle,pad,pad+30,canvas.width-2*pad);
+    exportText(ctx,'Контакт-лист '+sheetGridLabel(preset)+' · '+sheetTitle,pad,pad+30,canvas.width-2*pad);
     ctx.fillStyle = '#9aa6c4'; ctx.font = '16px Inter, system-ui, sans-serif';
     ctx.fillText(APP_VERSION+' · '+new Date().toLocaleString('ru-RU'),pad,pad+58);
-    for(let i=0;i<6;i++) {
+    for(let i=0;i<preset.shots.length;i++) {
       const col=i%3,row=Math.floor(i/3),x=pad+col*(cellW+gap),y=pad+headerH+row*(cellH+labelH+gap);
       ctx.fillStyle='#131722';ctx.fillRect(x,y,cellW,cellH+labelH);
       const slot=slots[i];
@@ -1486,13 +1513,21 @@
     const ruLock=preset.isDuo?'Два отдельных персонажа: A ('+pair.nameA+') и B ('+pair.nameB+'). Внешность, пропорции, одежда каждого неизменны, без смешивания или подмены лиц.':preset.isProduct?'Сохранить форму, цвет, комплектацию и детали предмета.':multiple?'Сохранить внешность каждого персонажа по его собственному кадру и референсу.':'Жёсткое удержание внешности, пропорций и одежды '+charName+(descRu?' ('+descRu+')':'')+'.';
     lines.push('','============================================================','2. VERTICAL VIDEO SCRIPT — 10s, 9:16 (EN + RU)','============================================================',
       'EN: 9:16, 10 seconds. '+enLock+' Real 35mm camera motion, natural textures, no morphing or plastic CGI.',
+      ...(preset.isDuo&&preset.shots.length===9?[
+      '- 0.0–3.3s (Shots 01–03): Both distinct people stand together and shift to dynamic angles, preserving each identity.',
+      '- 3.3–6.8s (Shots 04–06): Over-the-shoulder perspective, opposing poses and close double portrait with coherent outfits.',
+      '- 6.8–10.0s (Shots 07–09): Playful close-up and full-body smartphone angles, finishing with a happy candid after-party close-up.']:[
       '- 0.0–3.3s (Shots 01–02): Establishing angle and a smooth camera approach.',
       '- 3.3–6.8s (Shots 03–04): Change angle and show natural movement or detail.',
-      '- 6.8–10.0s (Shots 05–06): Atmospheric finish with coherent scale, texture and light.',
+      '- 6.8–10.0s (Shots 05–06): Atmospheric finish with coherent scale, texture and light.']),
       '', 'RU: 9:16, 10 секунд. '+ruLock+' Живая операторская съёмка, натуральная фактура, без морфинга.',
+      ...(preset.isDuo&&preset.shots.length===9?[
+      '- 0.0–3.3 сек (кадры 01–03): двое рядом, динамичные ракурсы с сохранением внешности каждого.',
+      '- 3.3–6.8 сек (кадры 04–06): через плечо, контрастные позы, крупный портрет вдвоём.',
+      '- 6.8–10.0 сек (кадры 07–09): дурачатся крупно и перед телефоном, финал — довольные после тусовки.']:[
       '- 0.0–3.3 сек (кадры 01–02): завязка, плавный подход камеры.',
       '- 3.3–6.8 сек (кадры 03–04): смена ракурса, естественная динамика и детали.',
-      '- 6.8–10.0 сек (кадры 05–06): финальный акцент, неизменные пропорции и свет.',
+      '- 6.8–10.0 сек (кадры 05–06): финальный акцент, неизменные пропорции и свет.']),
       '', 'Примечание: текст — сценарная заготовка для видеогенератора, не готовое видео. Отсутствующие кадры не включены в архив.');
     return lines.join('\n');
   }
@@ -1925,6 +1960,7 @@
     rd.onload = async () => {
       try {
         const d = JSON.parse(rd.result);
+        const beforePresetId=state.activePresetId;
         if (d.activePresetId && PRESETS.some(p => p.id === d.activePresetId)) state.activePresetId = d.activePresetId;
         state.charDesc = d.charDesc || '';
         state.charDescRu = typeof d.charDescRu === 'string' ? d.charDescRu : '';
@@ -1934,7 +1970,7 @@
         if (Array.isArray(d.pins) && d.pins.length === 6) state.pins = d.pins;
         if (Array.isArray(d.library)) state.library = d.library;
         if (Array.isArray(d.characters)) state.characters = d.characters.map(normalizeCharacter);
-        if (Array.isArray(d.slots) && d.slots.length === 6) state.slots = d.slots.map(s => s && typeof s === 'object' ? {...s, status:s.status === 'loading' ? (s.image ? 'done' : 'idle') : s.status} : emptySlot());
+        state.slots = normalizePresetSlots(Array.isArray(d.slots)?d.slots:(beforePresetId===state.activePresetId?state.slots:null), currentPreset());
         if (typeof d.refDataUrl === 'string' || d.refDataUrl === null) state.refDataUrl = d.refDataUrl;
         restoreDuoState(d);
         if (findChar(d.activeCharId)) state.activeCharId = d.activeCharId;
