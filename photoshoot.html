@@ -196,6 +196,18 @@
     .wd-review-row select,.wd-review-row input[type=text]{min-width:0;width:100%;font-size:11px;padding:4px}
     .wd-preview-list{max-height:340px;overflow:auto}
     .wd-status{font-size:12px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+    .wd-mode,.wd-drawer-target{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+    .wd-mode button,.wd-drawer-target button{flex:1}
+    .wd-solo-box{display:flex;flex-direction:column;gap:10px}
+    .wd-duo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .wd-duo-person{background:#0f131d;border:1px solid var(--border);border-radius:10px;padding:7px;display:flex;flex-direction:column;gap:6px;min-width:0}
+    .wd-duo-person.active-target{border-color:var(--accent-2);box-shadow:0 0 0 1px var(--accent-2)}
+    .wd-duo-person select,.wd-duo-person .ref-preview{width:100%;min-width:0}
+    .wd-duo-person .ref-preview{aspect-ratio:3/4}
+    .wd-duo-person .wd-outfit{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .wd-duo-person .row-2{grid-template-columns:1fr auto;gap:4px}
+    .wd-duo-person .row-2 button{padding:4px 6px;font-size:11px}
+    .wd-duo-person .muted{overflow-wrap:anywhere}
     .wd-result-media{aspect-ratio:3/4;padding:0!important}
     .wd-result-media img{object-fit:cover!important;object-position:center top}
     .wd-result-media .wd-progress{position:absolute;bottom:0;left:0;right:0;padding:8px;background:#0b0d13dc;font-size:12px}
@@ -209,7 +221,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.24-16</span>
+        <span class="badge" id="versionBadge">v2026.12.24-17</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -430,13 +442,35 @@
   <section id="tab-wardrobe" class="wardrobe-layout hidden">
     <aside class="card">
       <h3>Гардеробная · Персонаж</h3>
+      <div class="wd-mode"><button id="wdModeSolo" class="chip active" type="button">Соло</button><button id="wdModeDuo" class="chip" type="button">Дуэт</button></div>
+      <select id="wdDuoSelect" class="hidden" aria-label="Готовый дуэт"><option value="">Готовый дуэт…</option></select>
+      <div id="wdDuoBox" class="wd-duo-grid hidden">
+        <div class="wd-duo-person active-target" id="wdBoxA">
+          <button id="wdTargetA" type="button" class="chip active">A · слева</button>
+          <select id="wdPickA" aria-label="Персонаж A"><option value="">Своё фото A</option></select>
+          <div class="ref-preview" id="wdPreviewA"><span class="muted">Фото A</span></div>
+          <div class="row-2"><button id="wdUploadA" type="button">Фото A</button><button id="wdClearA" type="button" aria-label="Убрать фото A">×</button></div>
+          <input id="wdFileA" type="file" accept="image/*" class="hidden">
+          <div id="wdNameA" class="muted"></div><div class="muted">Одежда A: <span id="wdCountA">0</span>/5</div><div class="wd-outfit" id="wdOutfitA"></div>
+        </div>
+        <div class="wd-duo-person" id="wdBoxB">
+          <button id="wdTargetB" type="button" class="chip">B · справа</button>
+          <select id="wdPickB" aria-label="Персонаж B"><option value="">Своё фото B</option></select>
+          <div class="ref-preview" id="wdPreviewB"><span class="muted">Фото B</span></div>
+          <div class="row-2"><button id="wdUploadB" type="button">Фото B</button><button id="wdClearB" type="button" aria-label="Убрать фото B">×</button></div>
+          <input id="wdFileB" type="file" accept="image/*" class="hidden">
+          <div id="wdNameB" class="muted"></div><div class="muted">Одежда B: <span id="wdCountB">0</span>/5</div><div class="wd-outfit" id="wdOutfitB"></div>
+        </div>
+      </div>
+      <div class="wd-solo-box" id="wdSoloBox">
       <select id="wdCharacter" aria-label="Выбрать персонажа"><option value="">Загрузить своё фото</option></select>
       <div class="ref-preview" id="wdPersonPreview" style="aspect-ratio:3/4"><span class="muted">Перетащите фото персонажа сюда</span></div>
       <div class="row-2"><button id="wdUploadPerson" type="button">Загрузить фото</button><button id="wdClearPerson" type="button">Убрать</button></div>
       <input id="wdPersonFile" type="file" accept="image/*" class="hidden">
-      <div class="topbar-row"><b>Образ (<span id="wdOutfitCount">0</span>/5)</b><button id="wdOpenDrawer" type="button">Выбрать вещи →</button></div>
       <div class="wd-outfit" id="wdOutfit"></div>
-      <div class="muted">Выберите от одной до пяти вещей. Все шесть кадров будут в одном образе и с разными ракурсами.</div>
+      </div>
+      <div class="topbar-row"><b id="wdOutfitLabel">Образ (<span id="wdOutfitCount">0</span><span id="wdOutfitLimit">/5</span>)</b><button id="wdOpenDrawer" type="button">Выбрать вещи →</button></div>
+      <div class="muted" id="wdModeHint">Выберите от одной до пяти вещей. Все шесть кадров будут в одном образе и с разными ракурсами.</div>
       <button class="primary" id="wdGenerate" type="button">Создать 6 кадров</button>
       <div class="wd-status" id="wdStatus" role="status">Загрузка гардеробной…</div>
     </aside>
@@ -448,6 +482,7 @@
   <div id="wdBackdrop" class="wd-drawer-backdrop hidden"></div>
   <aside id="wdDrawer" class="wd-drawer hidden" role="dialog" aria-modal="true" aria-label="Библиотека одежды">
     <div class="topbar-row"><h3>Библиотека одежды <span class="badge" id="wdCatalogCount">0</span></h3><button id="wdCloseDrawer" class="primary" type="button">Готово (<span id="wdDrawerCount">0</span>/5)</button></div>
+    <div id="wdDrawerTarget" class="wd-drawer-target hidden"><button id="wdDrawerA" class="chip active" type="button">Одежда A · 0/5</button><button id="wdDrawerB" class="chip" type="button">Одежда B · 0/5</button></div>
     <input id="wdSearch" type="search" placeholder="Поиск по названию или категории">
     <div class="hint-chips" id="wdCategories"></div>
     <div class="actions"><button id="wdUploadItems" type="button">+ Фото</button><button id="wdUploadFolder" type="button">+ Папка</button><button id="wdControlImport" type="button">Импорт ZIP</button></div>
@@ -482,7 +517,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.24-16';
+  const APP_VERSION = 'v2026.12.24-17';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -936,14 +971,14 @@
     }
   }
 
-  function makeCharPicker(selectedId, onChange, soloOnly=false) {
+  function makeCharPicker(selectedId, onChange, soloOnly=false, filter=null) {
     const wrap = document.createElement('div');
     wrap.className = 'char-picker';
     const avatar = document.createElement('img');
     const ch = findChar(selectedId);
     avatar.src = ch?.image || EMPTY_AVATAR;
     const sel = document.createElement('select');
-    sel.innerHTML = `<option value="">Без персонажа</option>` + state.characters.filter(c=>!soloOnly||c.kind!=='duo').map(c => `<option value="${escapeHtml(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+    sel.innerHTML = `<option value="">Без персонажа</option>` + state.characters.filter(c=>(!soloOnly||c.kind!=='duo')&&(!filter||filter(c))).map(c => `<option value="${escapeHtml(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
     sel.onchange = () => {
       const cur = findChar(sel.value);
       avatar.src = cur?.image || EMPTY_AVATAR;
@@ -953,10 +988,14 @@
     return wrap;
   }
 
+  function wdFrameOwnerAllowed(meta,ch){return !meta?.wardrobe||Boolean(meta.wardrobe.isDuo)===Boolean(ch?.kind==='duo');}
   function attachItemToCharacter(item, charId) {
-    item.characterId=charId||'';const ch=findChar(charId);if(!ch||!item.image)return;
-    const sections=ch.kind==='duo'?(item.favorite?['shoots','favorites']:['shoots']):[item.favorite?'favorites':'shoots'];
-    for(const key of sections){const sec=ch.sections[key];if(!sec.some(x=>(item.id&&x.libraryId===item.id)||x.image===item.image))sec.unshift({id:dragId('ref'),libraryId:item.id,image:item.image,hint:item.slotTitle||item.title||'кадр',presetId:item.presetId,slotIndex:item.slotIndex,duoPair:item.duoPair});}
+    const ch=findChar(charId);
+    if(ch&&!wdFrameOwnerAllowed(item,ch)){alert(item.wardrobe.isDuo?'Для общего кадра выберите карточку дуэта.':'Для одиночного кадра выберите одного персонажа.');return;}
+    item.characterId=charId||'';if(!ch||!item.image)return;
+    if(item.wardrobe)applyFrameLink(item,charId,Boolean(item.favorite));
+    const sections=item.wardrobe?(item.favorite?['wardrobe','favorites']:['wardrobe']):ch.kind==='duo'?(item.favorite?['shoots','favorites']:['shoots']):[item.favorite?'favorites':'shoots'];
+    for(const key of sections){const sec=ch.sections[key];if(!sec.some(x=>(item.id&&x.libraryId===item.id)||x.image===item.image))sec.unshift({id:dragId('ref'),libraryId:item.id,image:item.image,hint:item.slotTitle||item.title||'кадр',presetId:item.presetId,slotIndex:item.slotIndex,duoPair:item.duoPair,...(item.wardrobe?{wardrobe:item.wardrobe,prompt:item.prompt,presetName:item.presetName,slotTitle:item.slotTitle,provider:item.provider,createdAt:item.createdAt,descriptionRu:item.descriptionRu}:{})});}
   }
 
   function syncDuoFavorite(item){const ch=findChar(item.characterId);if(ch?.kind!=='duo')return;if(item.favorite)attachItemToCharacter(item,ch.id);else ch.sections.favorites=ch.sections.favorites.filter(x=>x.libraryId!==item.id);}
@@ -1071,6 +1110,7 @@
   function placeInCharacter(frame, target) {
     const ch = findChar(target.charId);
     if (!ch) throw new Error('Сначала создайте или выберите персонажа.');
+    if(!wdFrameOwnerAllowed(frame.meta,ch))throw new Error(frame.meta.wardrobe.isDuo?'Выберите карточку дуэта.':'Выберите одиночного персонажа.');
     const section = target.section;
     if (!CHAR_SECTIONS.includes(section)) throw new Error('Неизвестный раздел.');
     const destination = ch.sections[section];
@@ -1323,7 +1363,7 @@
     if(duoBusy())throw new Error('Дождитесь окончания генерации в Студии.');
     const f=resolveFrame(payload),ch=findChar(charId);
     if(!f||!ch)throw new Error('Выберите персонажа и готовый кадр.');
-    if(f.meta?.wardrobe&&ch.kind==='duo')throw new Error('Для кадра Гардеробной выберите одиночного персонажа.');
+    if(!wdFrameOwnerAllowed(f.meta,ch))throw new Error(f.meta.wardrobe.isDuo?'Для общего кадра выберите карточку дуэта.':'Для одиночного кадра выберите одного персонажа.');
     const oldChar=state.activeCharId,oldSection=state.activeCharSection;
     const isWardrobe=Boolean(f.meta?.wardrobe)||payload.kind==='wardrobeSlot';
     const section=isWardrobe?'wardrobe':'shoots';
@@ -1350,15 +1390,15 @@
         if(payload.kind!=='character'){
           const assign=group('Закрепить за персонажем');
           const target=document.createElement('select');target.setAttribute('aria-label','Закрепить за персонажем');
-          target.innerHTML='<option value="">Выберите персонажа</option>'+state.characters.filter(c=>!frame.meta?.wardrobe||c.kind!=='duo').map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
-          target.value=owner?.id||(payload.kind==='wardrobeSlot'?wd.personId:state.activeCharId)||'';
+          target.innerHTML='<option value="">Выберите персонажа</option>'+state.characters.filter(c=>wdFrameOwnerAllowed(frame.meta,c)).map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
+          target.value=owner?.id||(payload.kind==='wardrobeSlot'?(frame.meta?.wardrobe?.isDuo?wd.duo.duoCharId:wd.personId):state.activeCharId)||'';
           assign.appendChild(target);add(assign,'Закрепить',()=>assignFrameCharacter(payload,target.value));
         }
         const fav=Boolean(frame.item?.favorite??frame.meta?.favorite);
         add(pop,fav?'★ Убрать из избранного':'☆ В избранное',()=>toggleFrameFavorite(payload));
         const move=group('Перенести в…');
         const sel=document.createElement('select');sel.setAttribute('aria-label','Персонаж назначения');
-        sel.innerHTML='<option value="">Выберите персонажа</option>'+state.characters.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
+        sel.innerHTML='<option value="">Выберите персонажа</option>'+state.characters.filter(c=>wdFrameOwnerAllowed(frame.meta,c)).map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
         sel.value=owner?.id||findChar(state.activeCharId)?.id||'';move.appendChild(sel);
         for(const [key,label] of Object.entries(SECTION_LABELS))add(move,label,()=>{if(duoBusy())throw new Error('Дождитесь окончания генерации.');if(!sel.value)throw new Error('Сначала выберите персонажа назначения.');return moveFrame(payload,{kind:'character',charId:sel.value,section:key});});
         const ref=group('Использовать как референс');
@@ -1931,8 +1971,9 @@
       const body = document.createElement('div'); body.className = 'slot-body';
       const picker = makeCharPicker(item.characterId || '', async (cid) => {
         attachItemToCharacter(item, cid);
+        if(item.wardrobe&&wd.ready){if(!cid)applyFrameLink(item,'',Boolean(item.favorite));await wdSave();wdRenderResults();}
         renderCharactersList(); renderCharEditor(); await persistAppState();
-      });
+      },false,c=>wdFrameOwnerAllowed(item,c));
       body.append(picker);
       card.append(media, body);
       bindCardDrag(card, {kind:'library',id:item.id}, {kind:'library',id:item.id});
@@ -2424,7 +2465,18 @@
   const WD_PRESET={id:'wardrobe',name:'Гардеробная',shots:WD_SHOTS,isWardrobe:true};
   const WARDROBE_IDENTITY_LOCK="VIRTUAL TRY-ON. Preserve the person's exact face, hair, age, body proportions and skin tone from the person reference. Clothing and accessory references are garments only. Replace the corresponding original clothes with selected garments. Preserve their cut, silhouette, material, color, patterns, seams, logos and accessories. Adapt fit naturally. Never transfer a clothing model's face or body. No face blending, extra people, duplicated or missing garments, collage or plastic skin. Keep this same outfit across all six shots. Follow the specific pose and camera angle for each shot.";
   const WARDROBE_EXPRESSION_GUARD = 'Identity lock applies to facial structure, eyes, eyebrows, nose, jawline, hair, and skin tone independently of expression. Do NOT copy an open mouth, shouting, screaming, or grimace from the reference. Use a calm, relaxed, natural closed-mouth or soft neutral expression suited to each shot. Preserve exact identity and natural facial anatomy; expression may change, clothing must follow garment references.';
-  const wd={items:[],selected:[],person:null,personId:'',personName:'',slots:WD_SHOTS.map(emptySlot),runSpec:null,category:'all',search:'',page:0,review:[],reviewPage:0,reviewSummary:'',ready:false,busy:false,importing:false,dbPromise:null,thumbURLs:new Map(),reviewURLs:new Map(),renderToken:0};
+  const WARDROBE_DUO_LOCK = 'DUO VIRTUAL TRY-ON. Preserve exactly TWO distinct people in ONE shared realistic fashion photograph. The identity diptych LEFT = Person A and RIGHT = Person B, not the desired final layout. Person A wears only Outfit A, Person B wears only Outfit B. Preserve each exact facial geometry, hair, skin tone, apparent age and body proportions; preserve garment cuts, colors, material, patterns, logos and accessories. Never swap, blend or merge faces, bodies, clothes or accessories. Never transfer a clothing model’s face or body. Natural fit and realistic fabric, no extra people, missing or duplicated garments. Keep the two outfits independent and consistent across all six shots. If an outfit has zero selected garments, preserve that person’s original clothing. Reframe both people together; no split screen, diptych or collage.';
+  const WD_DUO_SHOTS=[
+    {title:WD_SHOTS[0].title,ru:'Оба в полный рост, фронтально',prompt:'Full-body front-facing shared fashion photograph of both distinct people, head to toe, A at left and B at right, standing naturally side by side. Both outfits clearly visible.'},
+    {title:WD_SHOTS[1].title,ru:'Оба в полный рост, ракурс 3/4',prompt:'Full-body three-quarter fashion photograph of A and B together, slight natural torso turns, both complete outfits and footwear visible. Distinct coordinated poses, not mirrored.'},
+    {title:WD_SHOTS[2].title,ru:'Оба в боковом профиле',prompt:'Shared full-body side-profile fashion photograph of both people, offset in depth without overlapping or hiding their garments, show both silhouettes, footwear and hems.'},
+    {title:WD_SHOTS[3].title,ru:'Оба со спины, 3/4',prompt:'Full-body back three-quarter fashion photograph of both people together, both outfits visible from behind, slight independent over-shoulder turns showing recognizable identity and details.'},
+    {title:WD_SHOTS[4].title,ru:'Совместная проходка в движении',prompt:'Candid full-body fashion photograph of both people walking together, natural mid-stride variations, distinct silhouettes and footwear, no occlusion of either outfit.'},
+    {title:WD_SHOTS[5].title,ru:'Оба сидят, средний план',prompt:'Shared medium-to-three-quarter relaxed seated fashion photograph of both people, natural interaction, realistic independent fabric creases, layering and accessories.'}
+  ];
+  function wdBlankSide(){return {personId:'',name:'',refDataUrl:null,itemIds:[]};}
+  function wdBlankDuo(){return {enabled:false,duoCharId:'',activeTarget:'A',personA:wdBlankSide(),personB:wdBlankSide()};}
+  const wd={duo:wdBlankDuo(),items:[],selected:[],person:null,personId:'',personName:'',slots:WD_SHOTS.map(emptySlot),runSpec:null,category:'all',search:'',page:0,review:[],reviewPage:0,reviewSummary:'',ready:false,busy:false,importing:false,dbPromise:null,thumbURLs:new Map(),reviewURLs:new Map(),renderToken:0};
   const WD_PAGE=60;
   function wdStatus(text){$('wdStatus').textContent=text;}
   function wdImportStatus(text){$('wdImportStatus').textContent=text;}
@@ -2445,7 +2497,7 @@
     const tx=db.transaction(stores,'readwrite');tx.oncomplete=()=>resolve(true);tx.onabort=tx.onerror=()=>reject(tx.error||new Error('Не удалось сохранить данные Гардеробной. Проверьте свободное место.'));
     try{fn(tx);}catch(e){try{tx.abort();}catch{}reject(e);}
   });}
-  function wdSnapshot(){return {person:wd.person,personId:wd.personId,personName:wd.personName,selected:[...wd.selected],runSpec:wd.runSpec,slots:wd.slots.map(s=>s.status==='loading'?{...s,status:s.image?'done':'idle'}:s)};}
+  function wdSnapshot(){return {person:wd.person,personId:wd.personId,personName:wd.personName,selected:[...wd.selected],duo:{...wd.duo,personA:{...wd.duo.personA,itemIds:[...wd.duo.personA.itemIds]},personB:{...wd.duo.personB,itemIds:[...wd.duo.personB.itemIds]}},runSpec:wd.runSpec,slots:wd.slots.map(s=>s.status==='loading'?{...s,status:s.image?'done':'idle'}:s)};}
   async function wdSave(){wdEnsureReady();await wdWrite(['meta'],tx=>tx.objectStore('meta').put(wdSnapshot(),'state'));}
   function wdFind(id){return wd.items.find(x=>x.id===id)||null;}
   function wdCategoryOptions(value){return Object.entries(WD_CATEGORIES).map(([k,label])=>'<option value="'+k+'"'+(k===value?' selected':'')+'>'+label+'</option>').join('');}
@@ -2477,14 +2529,31 @@
   function wdRevoke(map){for(const url of map.values())URL.revokeObjectURL(url);map.clear();}
   async function wdThumbURL(item){if(wd.thumbURLs.has(item.id))return wd.thumbURLs.get(item.id);const blob=await wdGet('blobs',item.thumbnailBlobId);if(!blob)return '';const old=wd.thumbURLs.get(item.id);if(old)return old;const u=URL.createObjectURL(blob);wd.thumbURLs.set(item.id,u);return u;}
   function wdSafeAsync(fn){return async(...args)=>{try{return await fn(...args);}catch(e){wdStatus(wdError(e));alert(wdError(e));}};}
+  function wdDuoSide(side=wd.duo.activeTarget){return wd.duo[side==='B'?'personB':'personA'];}
+  function wdSelection(side=wd.duo.activeTarget){return wd.duo.enabled?wdDuoSide(side).itemIds:wd.selected;}
+  function wdNormalizedSide(s){return {personId:typeof s?.personId==='string'?s.personId:'',name:typeof s?.name==='string'?s.name:'',refDataUrl:typeof s?.refDataUrl==='string'&&s.refDataUrl?s.refDataUrl:null,itemIds:Array.isArray(s?.itemIds)?[...new Set(s.itemIds)].filter(id=>wdFind(id)).slice(0,5):[]};}
+  function wdNormalizeDuo(s){return {enabled:Boolean(s?.enabled),duoCharId:typeof s?.duoCharId==='string'?s.duoCharId:'',activeTarget:s?.activeTarget==='B'?'B':'A',personA:wdNormalizedSide(s?.personA),personB:wdNormalizedSide(s?.personB)};}
+  function wdDuoReady(){const a=wd.duo.personA,b=wd.duo.personB;return Boolean(a.refDataUrl&&b.refDataUrl&&a.refDataUrl!==b.refDataUrl&&(!a.personId||!b.personId||a.personId!==b.personId)&&a.itemIds.length+b.itemIds.length>0);}
   function wdSyncControls(){
     const busy=wdIsBusy()||!wd.ready;
     ['wdCharacter','wdUploadPerson','wdClearPerson','wdOpenDrawer','wdGenerate','wdUploadItems','wdUploadFolder','wdControlImport','wdConfirmImport','wdCancelImport','wdImportAll','wdImportNone'].forEach(id=>$(id).disabled=busy);
-    $('wdGenerate').disabled=busy||!wd.person||wd.selected.length<1;
+    for(const id of ['wdModeSolo','wdModeDuo','wdDuoSelect','wdPickA','wdPickB','wdUploadA','wdUploadB','wdClearA','wdClearB','wdTargetA','wdTargetB','wdDrawerA','wdDrawerB'])$(id).disabled=busy;
+    $('wdGenerate').disabled=busy||(wd.duo.enabled?!wdDuoReady():!wd.person||wd.selected.length<1);
     $('wdConfirmImport').disabled=busy||!wd.review.some(x=>x.checked);
     $('wdGenerate').textContent=wd.busy?'Генерация…':'Создать 6 кадров';
     $('wdSheet').disabled=wd.busy||!wd.slots.some(s=>s.image);$('wdZip').disabled=wd.busy||!wd.slots.some(s=>s.image);
-    $('wdOutfitCount').textContent=wd.selected.length;$('wdDrawerCount').textContent=wd.selected.length;
+    const a=wd.duo.personA.itemIds.length,b=wd.duo.personB.itemIds.length;
+    $('wdOutfitCount').textContent=wd.duo.enabled?a+b:wd.selected.length;$('wdOutfitLimit').textContent=wd.duo.enabled?'/10':'/5';
+    $('wdDrawerCount').textContent=wdSelection().length;$('wdCountA').textContent=a;$('wdCountB').textContent=b;
+    $('wdDrawerTarget').classList.toggle('hidden',!wd.duo.enabled);
+    for(const side of ['A','B']){
+      const active=wd.duo.activeTarget===side;const n=side==='A'?a:b;
+      $('wdBox'+side).classList.toggle('active-target',active);$('wdTarget'+side).classList.toggle('active',active);$('wdDrawer'+side).classList.toggle('active',active);
+      $('wdDrawer'+side).textContent='Одежда '+side+' · '+n+'/5';
+      $('wdDrawer'+side).setAttribute('aria-pressed',String(active));$('wdTarget'+side).setAttribute('aria-pressed',String(active));
+    }
+    $('wdOpenDrawer').textContent=wd.duo.enabled?'Выбрать вещи '+wd.duo.activeTarget+' →':'Выбрать вещи →';
+    $('wdModeHint').textContent=wd.duo.enabled?'Выберите A или B, затем до 5 вещей для каждого. Если комплект пуст, одежда этого участника не меняется. Оба будут в каждом из шести кадров.':'Выберите от одной до пяти вещей. Все шесть кадров будут в одном образе и с разными ракурсами.';
   }
   function wdRenderPerson(){
     const select=$('wdCharacter'),before=wd.personId;
@@ -2494,23 +2563,75 @@
     const box=$('wdPersonPreview');box.replaceChildren();
     if(wd.person){const im=new Image();im.src=wd.person;im.alt=wd.personName||'Фото персонажа';box.append(im);}
     else{const span=document.createElement('span');span.className='muted';span.textContent='Перетащите фото персонажа сюда';box.append(span);}
+    wdRenderDuoUI();
+  }
+  function wdRenderDuoUI(){
+    const enabled=wd.duo.enabled;
+    $('wdModeSolo').classList.toggle('active',!enabled);$('wdModeDuo').classList.toggle('active',enabled);
+    $('wdModeSolo').setAttribute('aria-pressed',String(!enabled));$('wdModeDuo').setAttribute('aria-pressed',String(enabled));
+    $('wdSoloBox').classList.toggle('hidden',enabled);$('wdDuoBox').classList.toggle('hidden',!enabled);$('wdDuoSelect').classList.toggle('hidden',!enabled);
+    if(!enabled)return;
+    const list=$('wdDuoSelect');list.replaceChildren(new Option('Готовый дуэт…',''));
+    for(const ch of state.characters.filter(c=>c.kind==='duo'&&c.duoMeta))list.appendChild(new Option(ch.name,ch.id));
+    list.value=findChar(wd.duo.duoCharId)?.kind==='duo'?wd.duo.duoCharId:'';
+    for(const side of ['A','B']){
+      const member=wdDuoSide(side),sel=$('wdPick'+side);sel.replaceChildren(new Option('Своё фото '+side,''));
+      for(const ch of state.characters.filter(c=>c.kind!=='duo'))sel.appendChild(new Option(ch.name,ch.id));
+      sel.value=member.personId;
+      const prev=$('wdPreview'+side);prev.replaceChildren();
+      if(member.refDataUrl){const im=new Image();im.src=member.refDataUrl;im.alt=member.name||'Персонаж '+side;prev.append(im);}
+      else{const span=document.createElement('span');span.className='muted';span.textContent='Фото '+side+' · перетащите или загрузите';prev.append(span);}
+      $('wdName'+side).textContent=member.name||'Персонаж '+side;
+    }
+  }
+  async function wdSetMode(enabled){
+    wdEnsureReady();if(wdIsBusy())throw new Error('Дождитесь окончания операции.');
+    if(enabled&&!wd.duo.personA.refDataUrl&&wd.person){wd.duo.personA={...wd.duo.personA,personId:wd.personId,name:wd.personName||'Персонаж A',refDataUrl:wd.person,itemIds:wd.duo.personA.itemIds.length?[...wd.duo.personA.itemIds]:[...wd.selected]};}
+    wd.duo.enabled=Boolean(enabled);await wdSave();wdRenderPerson();await wdRenderOutfit();wdRenderCatalog();wdRenderResults();
+  }
+  async function wdSetTarget(side){
+    if(wdIsBusy()||!wd.duo.enabled)return;wd.duo.activeTarget=side==='B'?'B':'A';await wdSave();wdSyncControls();wdRenderCatalog();
+  }
+  async function wdSetDuoSide(side,src,id='',name=''){
+    wdEnsureReady();if(wdIsBusy())throw new Error('Дождитесь окончания операции.');
+    const m=wdDuoSide(side);m.refDataUrl=src||null;m.personId=id||'';m.name=name||'';wd.duo.duoCharId='';wd.duo.activeTarget=side;
+    await wdSave();wdRenderDuoUI();await wdRenderOutfit();wdRenderCatalog();
+  }
+  async function wdSetDuoFile(side,f){
+    if(!f||!wdMime(f.name)&&!f.type?.startsWith('image/'))throw new Error('Выберите фото персонажа '+side+'.');
+    if(f.size>30*1024*1024)throw new Error('Фото должно быть до 30 МБ.');
+    await wdLoadBlobImage(f);await wdSetDuoSide(side,await wdToData(f),'','Персонаж '+side);
+  }
+  async function wdSelectDuo(id){
+    wdEnsureReady();if(wdIsBusy())throw new Error('Дождитесь окончания операции.');
+    if(!id){wd.duo.duoCharId='';await wdSave();wdRenderDuoUI();return;}
+    const ch=findChar(id),m=ch?.duoMeta;if(ch?.kind!=='duo'||!m)throw new Error('Выберите сохранённый дуэт.');
+    const a=findChar(m.charAId),b=findChar(m.charBId),refA=m.refA||a?.image||a?.sections?.refs?.[0]?.image,refB=m.refB||b?.image||b?.sections?.refs?.[0]?.image;
+    if(!refA||!refB||refA===refB||m.charAId&&m.charAId===m.charBId)throw new Error('В карточке дуэта нужны два разных исходника A и B.');
+    wd.duo.enabled=true;wd.duo.duoCharId=ch.id;wd.duo.personA={...wd.duo.personA,personId:m.charAId||'',name:m.nameA||a?.name||'Персонаж A',refDataUrl:refA};wd.duo.personB={...wd.duo.personB,personId:m.charBId||'',name:m.nameB||b?.name||'Персонаж B',refDataUrl:refB};
+    await wdSave();wdRenderPerson();await wdRenderOutfit();wdRenderCatalog();
   }
   async function wdSetPerson(src,id='',name=''){wdEnsureReady();if(wdIsBusy())throw new Error('Дождитесь окончания операции.');wd.person=src;wd.personId=id;wd.personName=name;await wdSave();wdRenderPerson();wdSyncControls();}
   async function wdSetPersonFile(f){if(!f||!wdMime(f.name)&&!f.type?.startsWith('image/'))throw new Error('Выберите фото персонажа.');if(f.size>30*1024*1024)throw new Error('Фото должно быть до 30 МБ.');await wdLoadBlobImage(f);await wdSetPerson(await wdToData(f),'','Персонаж');}
+  function wdRenderOutfitStrip(box,ids,side=null){
+    box.replaceChildren();let selected=ids.map(wdFind).filter(Boolean);
+    for(let i=0;i<5;i++){const slot=document.createElement('div');slot.className='wd-outfit-slot';const item=selected[i];if(item){const im=new Image();im.alt=item.name;slot.append(im);wdThumbURL(item).then(u=>{if(u)im.src=u;}).catch(()=>{});const b=document.createElement('button');b.type='button';b.textContent='×';b.setAttribute('aria-label','Убрать '+item.name+(side?' из комплекта '+side:''));b.disabled=wdIsBusy();b.onclick=wdSafeAsync(()=>wdToggleItem(item.id,side));slot.append(b);}else slot.textContent=String(i+1);box.append(slot);}
+  }
   async function wdRenderOutfit(){
-    const box=$('wdOutfit');box.replaceChildren();let selected=wd.selected.map(wdFind).filter(Boolean);
-    for(let i=0;i<5;i++){const slot=document.createElement('div');slot.className='wd-outfit-slot';const item=selected[i];if(item){const im=new Image();im.alt=item.name;slot.append(im);wdThumbURL(item).then(u=>{if(u)im.src=u;}).catch(()=>{});const b=document.createElement('button');b.type='button';b.textContent='×';b.setAttribute('aria-label','Убрать '+item.name);b.disabled=wdIsBusy();b.onclick=wdSafeAsync(()=>wdToggleItem(item.id));slot.append(b);}else slot.textContent=String(i+1);box.append(slot);}
+    wdRenderOutfitStrip($('wdOutfit'),wd.selected);
+    if(wd.duo.enabled){wdRenderOutfitStrip($('wdOutfitA'),wd.duo.personA.itemIds,'A');wdRenderOutfitStrip($('wdOutfitB'),wd.duo.personB.itemIds,'B');}
     wdSyncControls();
   }
-  async function wdToggleItem(id){
-    wdEnsureReady();if(wdIsBusy())return;if(!wdFind(id))return;
-    if(wd.selected.includes(id))wd.selected=wd.selected.filter(x=>x!==id);
-    else{if(wd.selected.length>=5)return alert('В одном образе можно выбрать максимум 5 вещей.');wd.selected.push(id);}
+  async function wdToggleItem(id,side=null){
+    wdEnsureReady();if(wdIsBusy()||!wdFind(id))return;
+    const ids=wdSelection(side||wd.duo.activeTarget),i=ids.indexOf(id);
+    if(i>=0)ids.splice(i,1);
+    else{if(ids.length>=5)return alert('В одном образе можно выбрать максимум 5 вещей.');ids.push(id);}
     await wdSave();await wdRenderOutfit();wdRenderCatalog();
   }
   function wdOpenDrawer(open){$('wdDrawer').classList.toggle('hidden',!open);$('wdBackdrop').classList.toggle('hidden',!open);if(open){wdRenderCatalog();$('wdSearch').focus();}else $('wdOpenDrawer').focus();}
   function wdRenderCatalog(){
-    const token=++wd.renderToken,grid=$('wdGarmentGrid'),filter=wd.search.trim().toLowerCase();
+    const token=++wd.renderToken,grid=$('wdGarmentGrid'),filter=wd.search.trim().toLowerCase(),selected=wdSelection();
     $('wdCatalogCount').textContent=wd.items.length;
     const cats=$('wdCategories');cats.replaceChildren();
     for(const [key,label] of [['all','Все'],...Object.entries(WD_CATEGORIES)]){const b=document.createElement('button');b.type='button';b.className='chip'+(wd.category===key?' active':'');b.textContent=label;b.onclick=()=>{wd.category=key;wd.page=0;wdRenderCatalog();};cats.append(b);}
@@ -2518,10 +2639,10 @@
     const pages=Math.max(1,Math.ceil(list.length/WD_PAGE));wd.page=Math.max(0,Math.min(wd.page,pages-1));$('wdCatalogPage').textContent=(wd.page+1)+' / '+pages+' · '+list.length+' вещей';$('wdCatalogPrev').disabled=wd.page===0;$('wdCatalogNext').disabled=wd.page>=pages-1;
     grid.replaceChildren();
     for(const item of list.slice(wd.page*WD_PAGE,(wd.page+1)*WD_PAGE)){
-      const wrap=document.createElement('div');wrap.className='wd-garment'+(wd.selected.includes(item.id)?' selected':'');
-      const b=document.createElement('button');b.type='button';b.className='wd-garment';b.style.border='0';b.style.width='100%';b.disabled=wdIsBusy();b.setAttribute('aria-pressed',String(wd.selected.includes(item.id)));b.title=item.name;
+      const wrap=document.createElement('div');wrap.className='wd-garment'+(selected.includes(item.id)?' selected':'');
+      const b=document.createElement('button');b.type='button';b.className='wd-garment';b.style.border='0';b.style.width='100%';b.disabled=wdIsBusy();b.setAttribute('aria-pressed',String(selected.includes(item.id)));b.title=item.name;
       const im=new Image();im.alt=item.name;im.loading='lazy';const label=document.createElement('span');label.className='wd-garment-name';label.textContent=item.name;b.append(im,label);b.onclick=wdSafeAsync(()=>wdToggleItem(item.id));wrap.append(b);
-      const n=wd.selected.indexOf(item.id);if(n>=0){const badge=document.createElement('span');badge.className='wd-order';badge.textContent=n+1;wrap.append(badge);}
+      const n=selected.indexOf(item.id);if(n>=0){const badge=document.createElement('span');badge.className='wd-order';badge.textContent=(wd.duo.enabled?wd.duo.activeTarget+' ':'')+(n+1);wrap.append(badge);}
       const edit=document.createElement('button');edit.type='button';edit.textContent='⋮';edit.className='wd-edit';edit.disabled=wdIsBusy();edit.setAttribute('aria-label','Редактировать '+item.name);edit.onclick=()=>wdEditItem(item.id);wrap.append(edit);grid.append(wrap);
       wdThumbURL(item).then(u=>{if(token===wd.renderToken&&u)im.src=u;}).catch(()=>{});
     }
@@ -2537,9 +2658,9 @@
     if(wdIsBusy())return;const item=wdFind(id);if(!item)return;
     if(wd.slots.some(s=>s.image||s.pendingTask)&&wd.runSpec?.garmentIds?.includes(id))throw new Error('Эта вещь используется в последней серии. Сначала создайте новую серию с другим образом или очистите её.');
     if(!confirm('Удалить «'+item.name+'» только из библиотеки одежды? Исходный файл и готовые кадры останутся.'))return;
-    const next=wd.items.filter(x=>x.id!==id),selected=wd.selected.filter(x=>x!==id);
-    await wdWrite(['meta','blobs'],tx=>{tx.objectStore('meta').put(next,'items');tx.objectStore('meta').put({...wdSnapshot(),selected},'state');tx.objectStore('blobs').delete(item.imageBlobId);tx.objectStore('blobs').delete(item.thumbnailBlobId);});
-    wd.items=next;wd.selected=selected;const u=wd.thumbURLs.get(id);if(u)URL.revokeObjectURL(u);wd.thumbURLs.delete(id);$('wdItemEditor').classList.add('hidden');wdRenderCatalog();wdRenderOutfit();
+    const next=wd.items.filter(x=>x.id!==id),selected=wd.selected.filter(x=>x!==id),duo={...wd.duo,personA:{...wd.duo.personA,itemIds:wd.duo.personA.itemIds.filter(x=>x!==id)},personB:{...wd.duo.personB,itemIds:wd.duo.personB.itemIds.filter(x=>x!==id)}};
+    await wdWrite(['meta','blobs'],tx=>{tx.objectStore('meta').put(next,'items');tx.objectStore('meta').put({...wdSnapshot(),selected,duo},'state');tx.objectStore('blobs').delete(item.imageBlobId);tx.objectStore('blobs').delete(item.thumbnailBlobId);});
+    wd.items=next;wd.selected=selected;wd.duo=duo;const u=wd.thumbURLs.get(id);if(u)URL.revokeObjectURL(u);wd.thumbURLs.delete(id);$('wdItemEditor').classList.add('hidden');wdRenderCatalog();wdRenderOutfit();
   }
   function wdEditItem(id){const item=wdFind(id);if(!item)return;const box=$('wdItemEditor');box.classList.remove('hidden');box.replaceChildren();
     const name=document.createElement('input');name.type='text';name.value=item.name;name.setAttribute('aria-label','Название вещи');
@@ -2653,11 +2774,28 @@
 
 
   function wdRunSpec(){
-    wdEnsureReady();if(!wd.person)throw new Error('Сначала загрузите фото или выберите персонажа.');
+    wdEnsureReady();
+    const garment=(x,side=null)=>({id:x.id,name:x.name,category:x.category,subcategory:x.subcategory,blobId:x.imageBlobId,...(side?{side}:{})});
+    if(wd.duo.enabled){
+      const a=wd.duo.personA,b=wd.duo.personB;
+      if(!a.refDataUrl||!b.refDataUrl)throw new Error('Загрузите два фото A и B или выберите готовый дуэт.');
+      if(a.refDataUrl===b.refDataUrl||a.personId&&a.personId===b.personId)throw new Error('A и B должны быть разными персонажами.');
+      const idsA=[...a.itemIds],idsB=[...b.itemIds],itemsA=idsA.map(wdFind),itemsB=idsB.map(wdFind);
+      if(!idsA.length&&!idsB.length||idsA.length>5||idsB.length>5||[...itemsA,...itemsB].some(x=>!x))throw new Error('Выберите хотя бы одну вещь для пары, максимум по 5 для каждого.');
+      const candidate=findChar(wd.duo.duoCharId),m=candidate?.duoMeta;
+      const pair=candidate?.kind==='duo'&&m&&(m.refA||findChar(m.charAId)?.image||findChar(m.charAId)?.sections?.refs?.[0]?.image)===a.refDataUrl&&(m.refB||findChar(m.charBId)?.image||findChar(m.charBId)?.sections?.refs?.[0]?.image)===b.refDataUrl?candidate:null;
+      const nameA=a.name||'Персонаж A',nameB=b.name||'Персонаж B',sharedAnchorEn=getDuoSharedAnchors(pair?.duoMeta||null);
+      return {isDuo:true,personId:pair?.id||'',duoCharId:pair?.id||'',personName:pair?.name||nameA+' и '+nameB,personA:{personId:a.personId,name:nameA,refDataUrl:a.refDataUrl,itemIds:idsA},personB:{personId:b.personId,name:nameB,refDataUrl:b.refDataUrl,itemIds:idsB},sharedAnchorEn,garmentIds:[...new Set([...idsA,...idsB])],garments:[...itemsA.map(x=>garment(x,'A')),...itemsB.map(x=>garment(x,'B'))],seriesId:dragId('wdseries')};
+    }
+    if(!wd.person)throw new Error('Сначала загрузите фото или выберите персонажа.');
     const items=wd.selected.map(wdFind);if(items.length<1||items.length>5||items.some(x=>!x))throw new Error('Выберите от 1 до 5 вещей.');
-    return {person:wd.person,personId:wd.personId,personName:wd.personName||'Персонаж',garmentIds:[...wd.selected],garments:items.map(x=>({id:x.id,name:x.name,category:x.category,subcategory:x.subcategory,blobId:x.imageBlobId})),seriesId:dragId('wdseries')};
+    return {isDuo:false,person:wd.person,personId:wd.personId,personName:wd.personName||'Персонаж',garmentIds:[...wd.selected],garments:items.map(x=>garment(x)),seriesId:dragId('wdseries')};
   }
-  function wdSameLook(a,b){return !!a&&!!b&&a.person===b.person&&a.personId===b.personId&&a.garmentIds.join('|')===b.garmentIds.join('|');}
+  function wdSameLook(a,b){
+    if(!a||!b||Boolean(a.isDuo)!==Boolean(b.isDuo))return false;
+    if(a.isDuo)return a.duoCharId===b.duoCharId&&a.sharedAnchorEn===b.sharedAnchorEn&&['personA','personB'].every(k=>a[k]?.refDataUrl===b[k]?.refDataUrl&&a[k]?.personId===b[k]?.personId&&(a[k]?.itemIds||[]).join('|')===(b[k]?.itemIds||[]).join('|'));
+    return a.person===b.person&&a.personId===b.personId&&a.garmentIds.join('|')===b.garmentIds.join('|');
+  }
   function wdAuthSnapshot(){pullAuthInputs();const a={...state.auth};if(a.provider==='openai'?!a.openaiKey:!a.spicyKey)throw new Error('Укажите API-ключ активного движка в шапке.');return a;}
   async function wdProviderBlob(blob,max=10*1024*1024){
     if(['image/jpeg','image/png','image/webp'].includes(blob.type)&&blob.size<=max)return blob;
@@ -2691,7 +2829,43 @@
     if(data?.status!=='ready'||!String(data.uri).startsWith('spicy://'))throw new Error('Файл SpicyAPI не подтверждён.');
     return data.uri;
   }
+  async function wdDuoIdentityBoard(a,b){
+    const ims=await Promise.all([wdLoadBlobImage(a),wdLoadBlobImage(b)]),c=document.createElement('canvas'),half=1024,h=1536,header=58;
+    c.width=half*2;c.height=h;const ctx=c.getContext('2d');ctx.fillStyle='#151825';ctx.fillRect(0,0,c.width,h);ctx.font='bold 34px sans-serif';ctx.textBaseline='middle';
+    for(let i=0;i<2;i++){const x=i*half;ctx.fillStyle='#fff';ctx.fillText(i?'PERSON B • RIGHT':'PERSON A • LEFT',x+18,header/2);wdDrawContain(ctx,ims[i],x+12,header,half-24,h-header-12);}
+    return wdCanvasBlob(c,'image/jpeg',.94);
+  }
+  async function wdDuoOutfitBoard(blobs,side){
+    if(!blobs.length||blobs.length>5)throw new Error('Нужно 1–5 вещей в комплекте '+side+'.');
+    const ims=await Promise.all(blobs.map(wdLoadBlobImage)),c=document.createElement('canvas'),cell=780,header=52,titleH=66,cols=blobs.length===1?1:blobs.length===2?2:3,rows=Math.ceil(blobs.length/cols);
+    c.width=cols*cell;c.height=titleH+rows*(cell+header);
+    const ctx=c.getContext('2d');ctx.fillStyle='#151825';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#fff';ctx.font='bold 38px sans-serif';ctx.textBaseline='middle';ctx.fillText('OUTFIT '+side+' • '+(side==='A'?'LEFT':'RIGHT'),20,titleH/2);
+    ctx.font='bold 30px sans-serif';
+    for(let i=0;i<ims.length;i++){const x=(i%cols)*cell,y=titleH+Math.floor(i/cols)*(cell+header);ctx.fillStyle='#fff';ctx.fillText(side+' GARMENT '+(i+1),x+14,y+header/2);wdDrawContain(ctx,ims[i],x+10,y+header,cell-20,cell-20);}
+    return wdCanvasBlob(c,'image/jpeg',.93);
+  }
+  async function wdDuoCompatibilityBoard(identity,boardA,boardB){
+    const c=document.createElement('canvas'),w=3000,h=3200,split=1530,half=w/2;c.width=w;c.height=h;
+    const ctx=c.getContext('2d');ctx.fillStyle='#151825';ctx.fillRect(0,0,w,h);ctx.font='bold 46px sans-serif';ctx.textBaseline='middle';
+    const id=await wdLoadBlobImage(identity);wdDrawContain(ctx,id,12,12,w-24,split-24);
+    for(const [side,board,x] of [['A',boardA,0],['B',boardB,half]]){ctx.fillStyle='#fff';ctx.fillText('OUTFIT '+side+(board?'':' • KEEP ORIGINAL'),x+18,split+40);if(board)wdDrawContain(ctx,await wdLoadBlobImage(board),x+12,split+88,half-24,h-split-100);}
+    return wdCanvasBlob(c,'image/jpeg',.92);
+  }
+  async function prepareWardrobeDuoReferences(spec,auth){
+    const [a,b]=await Promise.all([wdProviderBlob(await dataUrlToBlob(spec.personA.refDataUrl)),wdProviderBlob(await dataUrlToBlob(spec.personB.refDataUrl))]);
+    const identity=await wdProviderBlob(await wdDuoIdentityBoard(a,b)),groups={A:[],B:[]};
+    for(const item of spec.garments){const blob=await wdGet('blobs',item.blobId);if(!blob)throw new Error('Не найдена вещь «'+item.name+'».');groups[item.side].push(await wdProviderBlob(blob));}
+    const boardA=groups.A.length?await wdProviderBlob(await wdDuoOutfitBoard(groups.A,'A')):null,boardB=groups.B.length?await wdProviderBlob(await wdDuoOutfitBoard(groups.B,'B')):null;
+    const refs=[identity];const map=['Image 1 = labeled IDENTITY diptych: Person A LEFT and Person B RIGHT.'];
+    for(const [side,board] of [['A',boardA],['B',boardB]]){if(board){refs.push(board);map.push('Image '+refs.length+' = OUTFIT '+side+', labeled '+side+' GARMENT 1–'+groups[side].length+'. Apply only to Person '+side+'.');}else map.push('No OUTFIT '+side+' reference: keep Person '+side+' original clothing.');}
+    map.push('All labeled garments are mandatory, not alternatives. Render one joint photograph, never the reference boards.');
+    if(auth.provider==='openai'&&wdOfficialOpenAI(auth))return {mode:'openai-multi',refs,map:map.join(' ')};
+    if(auth.provider!=='openai'&&wdOfficialSpicy(auth)){const uris=[];for(const blob of refs)uris.push(await wdSpicyUpload(blob,auth.spicyKey));return {mode:'spicy-duo-boards',refs:uris,map:map.join(' ')};}
+    const merged=await wdProviderBlob(await wdDuoCompatibilityBoard(identity,boardA,boardB));
+    return {mode:'compatibility-board',refs:[await wdToData(merged)],map:'Single labeled reference board: TOP identity diptych Person A LEFT, Person B RIGHT; BOTTOM LEFT OUTFIT A, BOTTOM RIGHT OUTFIT B. '+(boardA?'Use all A GARMENT labels. ':'Keep A original clothes. ')+(boardB?'Use all B GARMENT labels. ':'Keep B original clothes. ')+'Never swap sides, never reproduce board or labels.'};
+  }
   async function prepareWardrobeReferences(spec,auth){
+    if(spec.isDuo)return prepareWardrobeDuoReferences(spec,auth);
     const person=await wdProviderBlob(await dataUrlToBlob(spec.person));
     const garments=[];for(const item of spec.garments){const blob=await wdGet('blobs',item.blobId);if(!blob)throw new Error('Не найдена вещь «'+item.name+'».');garments.push(await wdProviderBlob(blob));}
     if(!garments.length||garments.length>5)throw new Error('Нужно от 1 до 5 вещей.');
@@ -2707,6 +2881,10 @@
     return {mode:'compatibility-board',refs:[await wdToData(await wdGarmentBoard(garments,person))],map:'The single provided reference is a labeled board: PERSON on the left is the only identity, GARMENT 1–'+garments.length+' on the right are clothing and accessory references. Use all items, not the board layout.'};
   }
   function buildWardrobePrompt(shot,spec,prepared){
+    if(spec.isDuo){
+      const details=['A','B'].map(side=>{const items=spec.garments.filter(g=>g.side===side);return items.length?'OUTFIT '+side+' ('+(side==='A'?'LEFT':'RIGHT')+'): '+items.map((g,i)=>side+' GARMENT '+(i+1)+': '+g.name+' ('+(WD_CATEGORIES[g.category]||'clothing')+(g.subcategory?', '+g.subcategory:'')+')').join('; ')+'.':'OUTFIT '+side+': KEEP ORIGINAL CLOTHING.';});
+      return [WARDROBE_DUO_LOCK,WARDROBE_EXPRESSION_GUARD,prepared.map,...details,shot.prompt,spec.sharedAnchorEn,ANTI_UNCANNY_PROMPT,'One realistic shared photograph, exactly two people; no collage, labels or duplicated subjects.'].filter(Boolean).join(' ');
+    }
     const garmentText=spec.garments.map((g,i)=>'GARMENT '+(i+1)+': '+g.name+' ('+(WD_CATEGORIES[g.category]||'clothing')+(g.subcategory?', '+g.subcategory:'')+').').join(' ');
     return [WARDROBE_IDENTITY_LOCK,WARDROBE_EXPRESSION_GUARD,prepared.map,garmentText,shot.prompt,ANTI_UNCANNY_PROMPT,'One realistic photograph, not a diptych or collage.'].join(' ');
   }
@@ -2770,7 +2948,7 @@
       if(slot.status==='loading'||slot.error){const status=document.createElement('div');status.className='wd-progress'+(slot.error?' slot-err':'');status.textContent=slot.progress||slot.error||'Генерация…';media.append(status);}
       buildFrameMenu(card,media,{kind:'wardrobeSlot',index:i},slot.meta||{presetName:'Гардеробная',slotTitle:shot.title,prompt:shot.prompt});
       const body=document.createElement('div');body.className='slot-body';const label=document.createElement('div');label.className='slot-title';label.textContent=shot.title;body.append(label);
-      if(slot.meta?.wardrobe?.garments?.length){const d=document.createElement('div');d.className='muted';d.textContent=slot.meta.wardrobe.garments.map(g=>g.name).join(' · ');body.append(d);}
+      if(slot.meta?.wardrobe?.garments?.length){const d=document.createElement('div');d.className='muted';const m=slot.meta.wardrobe;d.textContent=m.isDuo?'A: '+(m.garments.filter(g=>g.side==='A').map(g=>g.name).join(' · ')||'исходная одежда')+' | B: '+(m.garments.filter(g=>g.side==='B').map(g=>g.name).join(' · ')||'исходная одежда'):m.garments.map(g=>g.name).join(' · ');body.append(d);}
       const actions=document.createElement('div');actions.className='slot-actions';
       const regen=document.createElement('button');regen.type='button';regen.textContent=slot.pendingTask?'Получить результат':'Перегенерить';regen.disabled=wd.busy||!wd.ready;regen.onclick=wdSafeAsync(()=>wdGenerateSingle(i));
       const dl=document.createElement('button');dl.type='button';dl.textContent='Скачать';dl.disabled=!slot.image;dl.onclick=wdSafeAsync(()=>downloadFramePng({image:slot.image,meta:slot.meta},{kind:'wardrobeSlot',index:i}));
@@ -2778,19 +2956,19 @@
     }
     wdSyncControls();
   }
-  function wdResultMeta(spec,shot,i,auth,prepared,prompt){return {presetId:'wardrobe',presetName:'Гардеробная',slotIndex:i+1,slotTitle:shot.title,provider:auth.provider,createdAt:new Date().toISOString(),prompt,descriptionEn:'',descriptionRu:'',favorite:false,characterId:spec.personId,wardrobe:{name:spec.personName,seriesId:spec.seriesId,garmentIds:[...spec.garmentIds],garments:spec.garments.map(({id,name,category,subcategory})=>({id,name,category,subcategory})),mode:prepared.mode,model:auth.provider==='openai'?auth.openaiModel:PROVIDERS[auth.provider]?.model,size:auth.size,quality:auth.provider==='openai'?auth.quality:undefined}};}
+  function wdResultMeta(spec,shot,i,auth,prepared,prompt){return {presetId:'wardrobe',presetName:spec.isDuo?'Гардеробная · Дуэт':'Гардеробная',slotIndex:i+1,slotTitle:shot.title,provider:auth.provider,createdAt:new Date().toISOString(),prompt,descriptionEn:'',descriptionRu:shot.ru,favorite:false,characterId:spec.personId,...(spec.isDuo?{duoPair:{nameA:spec.personA.name,nameB:spec.personB.name,idA:spec.personA.personId,idB:spec.personB.personId,duoId:spec.duoCharId,duoTitle:spec.personName,sharedAnchorEn:spec.sharedAnchorEn}}:{}),wardrobe:{isDuo:Boolean(spec.isDuo),name:spec.personName,seriesId:spec.seriesId,garmentIds:[...spec.garmentIds],garments:spec.garments.map(({id,name,category,subcategory,side})=>({id,name,category,subcategory,...(side?{side}:{})})),mode:prepared.mode,model:auth.provider==='openai'?auth.openaiModel:PROVIDERS[auth.provider]?.model,size:auth.size,quality:auth.provider==='openai'?auth.quality:undefined}};}
   async function wdSaveResult(i,img,meta){
     const item={...meta,id:dragId('wdframe'),image:img};meta.libraryId=item.id;
     wd.slots[i]={status:'done',image:img,error:null,meta};
     let wardrobeSaved=true;try{await wdSave();}catch(e){wardrobeSaved=false;wdStatus('Кадр получен, но хранилище не записало его. Скачайте кадр или ZIP до закрытия окна.');}
-    state.library.unshift(item);const ch=findChar(meta.characterId);if(ch&&ch.kind!=='duo'){
+    state.library.unshift(item);const ch=findChar(meta.characterId);if(ch&&Boolean(ch.kind==='duo')===Boolean(meta.wardrobe?.isDuo)){
       const sec=ch.sections.wardrobe;if(!sec.some(x=>x.libraryId===item.id))sec.unshift({...meta,id:dragId('wdph'),libraryId:item.id,image:img,hint:meta.slotTitle});
     }
     let saved=false;try{saved=await persistAppState();renderLibrary();renderCharactersList();renderCharEditor();}catch(e){console.warn('Wardrobe copy:',wdError(e));}
     if(!saved||!wardrobeSaved){wd.slots[i].storageWarning=true;wdStatus('Кадр получен, но одна из локальных копий не записалась. Скачайте ZIP до закрытия окна.');}
   }
   async function wdRunSlot(i,spec,auth,prepared){
-    const previous=wd.slots[i]||emptySlot(),shot=WD_SHOTS[i],prompt=buildWardrobePrompt(shot,spec,prepared),meta=wdResultMeta(spec,shot,i,auth,prepared,prompt);
+    const previous=wd.slots[i]||emptySlot(),shot=(spec.isDuo?WD_DUO_SHOTS:WD_SHOTS)[i],prompt=buildWardrobePrompt(shot,spec,prepared),meta=wdResultMeta(spec,shot,i,auth,prepared,prompt);
     const requestKey=dragId('wdreq');let pending=null;
     wd.slots[i]={...previous,status:'loading',error:null,progress:'Генерация…'};wdRenderResults();
     try{
@@ -2866,7 +3044,7 @@
     if(wd.busy||!wd.slots.some(s=>s.image)||$('wdZip').disabled)return;if(wdMixedSeries()&&!confirm('В сетке остались кадры предыдущего образа. Скачать смешанный ZIP?'))return;const btn=$('wdZip');btn.disabled=true;const original=btn.textContent;btn.textContent='Подготовка ZIP…';
     try{
       const folder=wdExportName()+'_Гардеробная_'+new Date().toISOString().replace(/[:.]/g,'-'),files=[],lines=['ГАРДЕРОБНАЯ · '+APP_VERSION,'Каждый кадр содержит фактический промпт и состав образа.'];
-      for(let i=0;i<6;i++){const s=wd.slots[i],shot=WD_SHOTS[i],m=s.meta||{};lines.push('','['+(i+1)+'] '+shot.title,'STATUS: '+s.status,'GARMENTS: '+(m.wardrobe?.garments||[]).map(g=>g.name+' ['+g.id+']').join('; '),'ENGINE: '+(m.wardrobe?.model||m.provider||''),'EN: '+(m.prompt||''),'RU: '+shot.ru);if(!s.image)continue;const blob=await dataUrlToBlob(s.image);files.push({name:folder+'/'+safeFilePart(shot.title).replace(/\s+/g,'_')+'.'+imageExtension(blob.type),data:new Uint8Array(await blob.arrayBuffer())});}
+      for(let i=0;i<6;i++){const s=wd.slots[i],shot=WD_SHOTS[i],m=s.meta||{};lines.push('','['+(i+1)+'] '+shot.title,'STATUS: '+s.status,'MODE: '+(m.wardrobe?.isDuo?'DUO':'SOLO'),'GARMENTS: '+(m.wardrobe?.garments||[]).map(g=>(g.side?g.side+' · ':'')+g.name+' ['+g.id+']').join('; '),'ENGINE: '+(m.wardrobe?.model||m.provider||''),'EN: '+(m.prompt||''),'RU: '+(m.descriptionRu||shot.ru));if(!s.image)continue;const blob=await dataUrlToBlob(s.image);files.push({name:folder+'/'+safeFilePart(shot.title).replace(/\s+/g,'_')+'.'+imageExtension(blob.type),data:new Uint8Array(await blob.arrayBuffer())});}
       files.push({name:folder+'/prompts.txt',data:new TextEncoder().encode('\uFEFF'+lines.join('\n'))});
       const url=URL.createObjectURL(wdZipBlob(files));downloadDataUrl(url,folder+'.zip');setTimeout(()=>URL.revokeObjectURL(url),4000);
     }finally{btn.textContent=original;wdSyncControls();}
@@ -2875,12 +3053,22 @@
     try{
       await wdDB();const items=await wdGet('meta','items'),snap=await wdGet('meta','state');
       wd.items=Array.isArray(items)?items.filter(x=>x?.id&&x?.imageBlobId&&x?.thumbnailBlobId).map(x=>({...x,category:wdSelectKey(x.category)})):[];
-      if(snap){wd.person=typeof snap.person==='string'?snap.person:null;wd.personId=typeof snap.personId==='string'?snap.personId:'';wd.personName=snap.personName||'';wd.selected=Array.isArray(snap.selected)?[...new Set(snap.selected)].filter(id=>wdFind(id)).slice(0,5):[];wd.runSpec=snap.runSpec||null;wd.slots=WD_SHOTS.map((_,i)=>{const s=snap.slots?.[i];return s?{...s,status:s.pendingTask?'error':s.status==='loading'?(s.image?'done':'idle'):s.status,progress:null,error:s.pendingTask?'Задание сохранено. Нажмите «Получить результат».':s.error}:emptySlot();});}
+      if(snap){wd.person=typeof snap.person==='string'?snap.person:null;wd.personId=typeof snap.personId==='string'?snap.personId:'';wd.personName=snap.personName||'';wd.selected=Array.isArray(snap.selected)?[...new Set(snap.selected)].filter(id=>wdFind(id)).slice(0,5):[];wd.duo=wdNormalizeDuo(snap.duo);wd.runSpec=snap.runSpec||null;wd.slots=WD_SHOTS.map((_,i)=>{const s=snap.slots?.[i];return s?{...s,status:s.pendingTask?'error':s.status==='loading'?(s.image?'done':'idle'):s.status,progress:null,error:s.pendingTask?'Задание сохранено. Нажмите «Получить результат».':s.error}:emptySlot();});}
       wd.ready=true;wdStatus('Гардеробная готова. Одежда хранится отдельно на этом ПК.');
       wdRenderPerson();await wdRenderOutfit();wdRenderResults();wdRenderCatalog();
     }catch(e){wdStatus('Не удалось открыть хранилище: '+wdError(e));wdSyncControls();}
   }
   function wdBind(){
+    $('wdModeSolo').onclick=wdSafeAsync(()=>wdSetMode(false));$('wdModeDuo').onclick=wdSafeAsync(()=>wdSetMode(true));
+    $('wdDuoSelect').onchange=wdSafeAsync(()=>wdSelectDuo($('wdDuoSelect').value));
+    for(const side of ['A','B']){
+      $('wdTarget'+side).onclick=wdSafeAsync(()=>wdSetTarget(side));$('wdDrawer'+side).onclick=wdSafeAsync(()=>wdSetTarget(side));
+      $('wdPick'+side).onchange=wdSafeAsync(async()=>{const ch=findChar($('wdPick'+side).value);if(!ch)return wdSetDuoSide(side,null);if(ch.kind==='duo')throw new Error('Выберите одиночного персонажа.');const src=ch.image||ch.sections.refs[0]?.image;if(!src)throw new Error('У персонажа нет сохранённого фото.');await wdSetDuoSide(side,src,ch.id,ch.name);});
+      $('wdUpload'+side).onclick=()=>$('wdFile'+side).click();$('wdClear'+side).onclick=wdSafeAsync(()=>wdSetDuoSide(side,null));
+      $('wdFile'+side).onchange=wdSafeAsync(async()=>{const el=$('wdFile'+side),f=el.files?.[0];try{if(f)await wdSetDuoFile(side,f);}finally{el.value='';}});
+      const drop=$('wdPreview'+side);drop.addEventListener('dragover',e=>{if(Array.from(e.dataTransfer?.types||[]).includes('Files')){e.preventDefault();drop.classList.add('drag-over');}});
+      drop.addEventListener('dragleave',()=>drop.classList.remove('drag-over'));drop.addEventListener('drop',wdSafeAsync(async e=>{e.preventDefault();drop.classList.remove('drag-over');const f=e.dataTransfer?.files?.[0];if(f)await wdSetDuoFile(side,f);}));
+    }
     $('wdCharacter').onchange=wdSafeAsync(async()=>{const ch=findChar($('wdCharacter').value);if(!ch)return wdSetPerson(null);if(ch.kind==='duo')throw new Error('Гардеробная поддерживает одного персонажа.');const src=ch.image||ch.sections.refs[0]?.image;if(!src)throw new Error('У персонажа нет сохранённого фото.');await wdSetPerson(src,ch.id,ch.name);});
     $('wdUploadPerson').onclick=()=>$('wdPersonFile').click();
     $('wdPersonFile').onchange=wdSafeAsync(async()=>{const f=$('wdPersonFile').files?.[0];try{if(f)await wdSetPersonFile(f);}finally{$('wdPersonFile').value='';}});
