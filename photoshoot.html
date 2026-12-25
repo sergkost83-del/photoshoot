@@ -221,7 +221,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.25-20</span>
+        <span class="badge" id="versionBadge">v2026.12.25-21</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -534,7 +534,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.25-20';
+  const APP_VERSION = 'v2026.12.25-21';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
@@ -640,7 +640,7 @@
     {
     "id": "duo",
     "name": "Вдвоём",
-    "description": "9 кадров двух персонажей: рядом, селфи сверху, полный рост, через плечо, спина к спине, крупный портрет, дурачатся и после тусовки",
+    "description": "9 кадров двух персонажей: рядом, селфи сверху, полный рост, через плечо, объятия, портреты в упор и после тусовки",
     "isDuo": true,
     "shots": [
         {
@@ -664,25 +664,25 @@
             "prompt": "Over-the-shoulder cinema shot: one person occupies the softly blurred foreground edge while the second person is in sharp focus across the frame, maintaining exact facial likeness and clothing separation."
         },
         {
-            "title": "05. Спина к спине",
-            "ru": "Контрастные позы спина к спине или в разных ракурсах",
-            "prompt": "Expressive back-to-back or opposing-angle composition of two distinct people, highlighting different silhouettes, hair, and posture without copying a static mirror pose."
+            "title": "05. Плотные объятия в камеру",
+            "ru": "Подруги плотно обнимаются и смотрят прямо в камеру",
+            "prompt": "Close-to-medium candid shot of both distinct women hugging tightly around each other, chests and shoulders pressed together, looking directly into the camera with warm confident expressions. Preserve Subject A (left) and Subject B (right) faces, hair, and outfits with zero face swapping."
         },
         {
-            "title": "06. Двойной портрет крупно",
-            "ru": "Плотный крупный дуэт двух персонажей с живой фактурой кожи",
-            "prompt": "Tight close-up double portrait of both distinct people framed together with dramatic rim lighting, natural skin pores, authentic catchlights, subtle 35mm film grain, zero face blending."
+            "title": "06. Двойной портрет в упор (после тусовки)",
+            "ru": "Максимально крупно только оба лица: пот, тушь, слипшиеся волосы, довольные",
+            "prompt": "Extreme tight close-up filling the frame with ONLY both faces pressed side by side, cropped tightly at chin and forehead so almost no background or shoulders remain. Heavy after-party realism: glistening sweat droplets, noticeable smudged mascara streaks under eyes, messy clumped damp hair strands sticking to skin, tipsy glazed eyes, genuine happy grins. Maximum anti-uncanny realism: deep skin pores, fine lines, uneven redness, raw direct camera flash, zero plastic smoothing, zero face blending."
         },
-{
-    "title": "07. Дурачатся на камеру крупно",
-    "ru": "Крупный план, оба дурачатся в объектив, живая мимика",
-    "prompt": "Tight close-up candid shot of both distinct people goofing around right into the camera lens. Playful silly faces, raised eyebrows, squints, genuine laughter, natural skin pores, unretouched 35mm grain, zero face blending between Subject A (left) and Subject B (right)."
-},
-{
-    "title": "08. Дурачатся на телефон (3/4, полный рост)",
-    "ru": "В полный рост в 3/4, позируют и дурачатся на смартфон",
-    "prompt": "Full-body three-quarter candid shot of both distinct people posing and goofing around toward a smartphone camera angle. Dynamic playful stances, tilted shoulders, relaxed natural proportions, clear separation of faces, hair, and outfits."
-},
+        {
+            "title": "07. Дурачатся на камеру крупно",
+            "ru": "Лица щека к щеке, утиные губы, один косит глаза",
+            "prompt": "Extreme close-up candid shot with both faces cheek-to-cheek, goofing around for the lens. Playful duck faces, one person clearly cross-eyed looking inward while the other keeps distinct facial identity. Raw 35mm candid lighting, natural skin texture and pores, no face merging between Subject A and Subject B."
+        },
+        {
+            "title": "08. После гулянки на телефон (3/4, полный рост)",
+            "ru": "В полный рост 3/4 после тусовки: пот, тушь, слипшиеся волосы, дурачатся",
+            "prompt": "Full-body three-quarter smartphone candid shot after a wild night out, both women goofing around and posing playfully. Sweaty skin sheen, smudged mascara, messy clumped hair strands stuck to temples and neck, energetic unposed stances, authentic proportions, strict separation of Subject A (left) and Subject B (right)."
+        },
 {
     "title": "09. После тусовки в упор",
     "ru": "Крупный план вплотную, растрёпанные, пот, потёкшая тушь, слипшиеся волосы, но довольные",
@@ -2042,16 +2042,16 @@
       'EN: 9:16, 10 seconds. '+enLock+' Real 35mm camera motion, natural textures, no morphing or plastic CGI.'+(pair?' DUO SHARED ANCHORS (EN): '+getDuoSharedAnchors(pair)+'.':''),
       ...(preset.isDuo&&preset.shots.length===9?[
       '- 0.0–3.3s (Shots 01–03): Both distinct people stand together and shift to dynamic angles, preserving each identity.',
-      '- 3.3–6.8s (Shots 04–06): Over-the-shoulder perspective, opposing poses and close double portrait with coherent outfits.',
-      '- 6.8–10.0s (Shots 07–09): Playful close-up and full-body smartphone angles, finishing with a happy candid after-party close-up.']:[
+      '- 3.3–6.8s (Shots 04–06): Over-the-shoulder perspective, tight hugs and extreme after-party double-face close-up.',
+      '- 6.8–10.0s (Shots 07–09): Playful cheek-to-cheek close-up and full-body after-party smartphone angle, finishing with a happy candid after-party close-up.']:[
       '- 0.0–3.3s (Shots 01–02): Establishing angle and a smooth camera approach.',
       '- 3.3–6.8s (Shots 03–04): Change angle and show natural movement or detail.',
       '- 6.8–10.0s (Shots 05–06): Atmospheric finish with coherent scale, texture and light.']),
       '', 'RU: 9:16, 10 секунд. '+ruLock+' Живая операторская съёмка, натуральная фактура, без морфинга.',
       ...(preset.isDuo&&preset.shots.length===9?[
       '- 0.0–3.3 сек (кадры 01–03): двое рядом, динамичные ракурсы с сохранением внешности каждого.',
-      '- 3.3–6.8 сек (кадры 04–06): через плечо, контрастные позы, крупный портрет вдвоём.',
-      '- 6.8–10.0 сек (кадры 07–09): дурачатся крупно и перед телефоном, финал — довольные после тусовки.']:[
+      '- 3.3–6.8 сек (кадры 04–06): через плечо, плотные объятия, портрет в упор после тусовки.',
+      '- 6.8–10.0 сек (кадры 07–09): дурачатся крупно щека к щеке и в полный рост после гулянки, финал — довольные после тусовки.']:[
       '- 0.0–3.3 сек (кадры 01–02): завязка, плавный подход камеры.',
       '- 3.3–6.8 сек (кадры 03–04): смена ракурса, естественная динамика и детали.',
       '- 6.8–10.0 сек (кадры 05–06): финальный акцент, неизменные пропорции и свет.']),
