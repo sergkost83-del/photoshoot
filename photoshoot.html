@@ -221,7 +221,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.24-17</span>
+        <span class="badge" id="versionBadge">v2026.12.25-18</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -517,7 +517,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.24-17';
+  const APP_VERSION = 'v2026.12.25-18';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -2465,14 +2465,16 @@
   const WD_PRESET={id:'wardrobe',name:'Гардеробная',shots:WD_SHOTS,isWardrobe:true};
   const WARDROBE_IDENTITY_LOCK="VIRTUAL TRY-ON. Preserve the person's exact face, hair, age, body proportions and skin tone from the person reference. Clothing and accessory references are garments only. Replace the corresponding original clothes with selected garments. Preserve their cut, silhouette, material, color, patterns, seams, logos and accessories. Adapt fit naturally. Never transfer a clothing model's face or body. No face blending, extra people, duplicated or missing garments, collage or plastic skin. Keep this same outfit across all six shots. Follow the specific pose and camera angle for each shot.";
   const WARDROBE_EXPRESSION_GUARD = 'Identity lock applies to facial structure, eyes, eyebrows, nose, jawline, hair, and skin tone independently of expression. Do NOT copy an open mouth, shouting, screaming, or grimace from the reference. Use a calm, relaxed, natural closed-mouth or soft neutral expression suited to each shot. Preserve exact identity and natural facial anatomy; expression may change, clothing must follow garment references.';
-  const WARDROBE_DUO_LOCK = 'DUO VIRTUAL TRY-ON. Preserve exactly TWO distinct people in ONE shared realistic fashion photograph. The identity diptych LEFT = Person A and RIGHT = Person B, not the desired final layout. Person A wears only Outfit A, Person B wears only Outfit B. Preserve each exact facial geometry, hair, skin tone, apparent age and body proportions; preserve garment cuts, colors, material, patterns, logos and accessories. Never swap, blend or merge faces, bodies, clothes or accessories. Never transfer a clothing model’s face or body. Natural fit and realistic fabric, no extra people, missing or duplicated garments. Keep the two outfits independent and consistent across all six shots. If an outfit has zero selected garments, preserve that person’s original clothing. Reframe both people together; no split screen, diptych or collage.';
+  const WARDROBE_DUO_LOCK = 'DUO VIRTUAL TRY-ON. Preserve exactly TWO distinct people in ONE shared realistic fashion photograph. The identity diptych LEFT = Person A and RIGHT = Person B, not the desired final layout. Person A wears only Outfit A, Person B wears only Outfit B. Preserve each exact facial geometry, hair, skin tone, apparent age and body proportions; preserve garment cuts, colors, material, patterns, logos and accessories. Never swap, blend or merge faces, bodies, clothes or accessories. Never transfer a clothing model’s face or body. Natural fit and realistic fabric; no extra people, swapped or duplicated garments. Keep the two outfits independent and consistent across all six shots. Respect the requested crop: garments outside the frame need not be visible; do not widen a close-up just to show footwear. If an outfit has zero selected garments, preserve that person’s original clothing. Reframe both people together; no split screen, diptych or collage.';
+  const WARDROBE_DUO_EXPRESSION_GUARD = 'Keep the exact distinct facial anatomy, skin tone and hair of each reference independently of expression. Use naturally varied expressions suited to each shot: subtle smiles, relaxed lips, gentle asymmetry or natural movement. Do not copy extreme grimaces, shouting or unnatural expressions from the source. Never homogenize the two faces or force identical neutral expressions.';
+  const WARDROBE_DUO_LIGHT_LOCK = 'FINAL SHARED LIGHT LOCK: both subjects occupy the same scene under one plausible light source and consistent direction, softness, exposure, white balance, color grading and shadows. Preserve each person’s own skin tone. Reference backgrounds, light and poses are not identity cues; do not import two different lighting schemes. Editorial candid realism, natural weight shift, uneven foot placement when visible, no mannequin symmetry.';
   const WD_DUO_SHOTS=[
-    {title:WD_SHOTS[0].title,ru:'Оба в полный рост, фронтально',prompt:'Full-body front-facing shared fashion photograph of both distinct people, head to toe, A at left and B at right, standing naturally side by side. Both outfits clearly visible.'},
-    {title:WD_SHOTS[1].title,ru:'Оба в полный рост, ракурс 3/4',prompt:'Full-body three-quarter fashion photograph of A and B together, slight natural torso turns, both complete outfits and footwear visible. Distinct coordinated poses, not mirrored.'},
-    {title:WD_SHOTS[2].title,ru:'Оба в боковом профиле',prompt:'Shared full-body side-profile fashion photograph of both people, offset in depth without overlapping or hiding their garments, show both silhouettes, footwear and hems.'},
+    {title:WD_SHOTS[0].title,ru:'Оба в полный рост, фронтально',prompt:'Full-body front-facing shared fashion photograph of both distinct people, head to toe, A at left and B at right. Both face the camera with upright but relaxed natural posture, independently shifting weight, different arm positions and foot placement. Both outfits and footwear clearly visible.'},
+    {title:WD_SHOTS[1].title,ru:'Оба в полный рост, ракурс 3/4',prompt:'Full-body three-quarter fashion photograph of A and B together, bodies distinctly rotated toward each other about 35–45 degrees, A remains left and B right. Different hand positions and weight distribution; both complete outfits and footwear visible. Distinct coordinated poses, not mirrored or front facing.'},
+    {title:WD_SHOTS[2].title,ru:'Оба в боковом профиле',prompt:'True full-body side-profile fashion photograph of both people, camera views each torso and head from the side at approximately 90 degrees, not frontal or three-quarter. A remains on the left and B on the right, offset in depth without overlap. Show both side silhouettes, garment cuts, footwear and hems; naturally different limb angles.'},
     {title:WD_SHOTS[3].title,ru:'Оба со спины, 3/4',prompt:'Full-body back three-quarter fashion photograph of both people together, both outfits visible from behind, slight independent over-shoulder turns showing recognizable identity and details.'},
     {title:WD_SHOTS[4].title,ru:'Совместная проходка в движении',prompt:'Candid full-body fashion photograph of both people walking together, natural mid-stride variations, distinct silhouettes and footwear, no occlusion of either outfit.'},
-    {title:WD_SHOTS[5].title,ru:'Оба сидят, средний план',prompt:'Shared medium-to-three-quarter relaxed seated fashion photograph of both people, natural interaction, realistic independent fabric creases, layering and accessories.'}
+    {title:'06. Крупный план (лица)',ru:'Оба по грудь и плечи, разный наклон головы',prompt:'Tight chest-up editorial portrait of both faces and shoulders in the same scene, A left and B right. Distinct head tilts, different natural expressions and independent shoulder angles. Clearly show facial features, hair, skin texture, visible upper garments and accessories. Do not widen to full body or show shoes; no duplicate of frame 01.'}
   ];
   function wdBlankSide(){return {personId:'',name:'',refDataUrl:null,itemIds:[]};}
   function wdBlankDuo(){return {enabled:false,duoCharId:'',activeTarget:'A',personA:wdBlankSide(),personB:wdBlankSide()};}
@@ -2609,7 +2611,7 @@
     const a=findChar(m.charAId),b=findChar(m.charBId),refA=m.refA||a?.image||a?.sections?.refs?.[0]?.image,refB=m.refB||b?.image||b?.sections?.refs?.[0]?.image;
     if(!refA||!refB||refA===refB||m.charAId&&m.charAId===m.charBId)throw new Error('В карточке дуэта нужны два разных исходника A и B.');
     wd.duo.enabled=true;wd.duo.duoCharId=ch.id;wd.duo.personA={...wd.duo.personA,personId:m.charAId||'',name:m.nameA||a?.name||'Персонаж A',refDataUrl:refA};wd.duo.personB={...wd.duo.personB,personId:m.charBId||'',name:m.nameB||b?.name||'Персонаж B',refDataUrl:refB};
-    await wdSave();wdRenderPerson();await wdRenderOutfit();wdRenderCatalog();
+    await wdSave();wdRenderPerson();await wdRenderOutfit();wdRenderCatalog();wdRenderResults();
   }
   async function wdSetPerson(src,id='',name=''){wdEnsureReady();if(wdIsBusy())throw new Error('Дождитесь окончания операции.');wd.person=src;wd.personId=id;wd.personName=name;await wdSave();wdRenderPerson();wdSyncControls();}
   async function wdSetPersonFile(f){if(!f||!wdMime(f.name)&&!f.type?.startsWith('image/'))throw new Error('Выберите фото персонажа.');if(f.size>30*1024*1024)throw new Error('Фото должно быть до 30 МБ.');await wdLoadBlobImage(f);await wdSetPerson(await wdToData(f),'','Персонаж');}
@@ -2773,6 +2775,11 @@
   }
 
 
+  function wdDuoIdentityCue(member, pairMeta, side){
+    const ch=member?.personId?findChar(member.personId):null;
+    const pairDesc=side==='A'?pairMeta?.descA:pairMeta?.descB;
+    return cleanDesc(typeof pairDesc==='string'?pairDesc:'').slice(0,480)||cleanDesc(ch?.kind!=='duo'&&typeof ch?.desc==='string'?ch.desc:'').slice(0,480);
+  }
   function wdRunSpec(){
     wdEnsureReady();
     const garment=(x,side=null)=>({id:x.id,name:x.name,category:x.category,subcategory:x.subcategory,blobId:x.imageBlobId,...(side?{side}:{})});
@@ -2785,7 +2792,7 @@
       const candidate=findChar(wd.duo.duoCharId),m=candidate?.duoMeta;
       const pair=candidate?.kind==='duo'&&m&&(m.refA||findChar(m.charAId)?.image||findChar(m.charAId)?.sections?.refs?.[0]?.image)===a.refDataUrl&&(m.refB||findChar(m.charBId)?.image||findChar(m.charBId)?.sections?.refs?.[0]?.image)===b.refDataUrl?candidate:null;
       const nameA=a.name||'Персонаж A',nameB=b.name||'Персонаж B',sharedAnchorEn=getDuoSharedAnchors(pair?.duoMeta||null);
-      return {isDuo:true,personId:pair?.id||'',duoCharId:pair?.id||'',personName:pair?.name||nameA+' и '+nameB,personA:{personId:a.personId,name:nameA,refDataUrl:a.refDataUrl,itemIds:idsA},personB:{personId:b.personId,name:nameB,refDataUrl:b.refDataUrl,itemIds:idsB},sharedAnchorEn,garmentIds:[...new Set([...idsA,...idsB])],garments:[...itemsA.map(x=>garment(x,'A')),...itemsB.map(x=>garment(x,'B'))],seriesId:dragId('wdseries')};
+      return {isDuo:true,personId:pair?.id||'',duoCharId:pair?.id||'',personName:pair?.name||nameA+' и '+nameB,personA:{personId:a.personId,name:nameA,refDataUrl:a.refDataUrl,itemIds:idsA,identityCue:wdDuoIdentityCue(a,pair?.duoMeta,'A')},personB:{personId:b.personId,name:nameB,refDataUrl:b.refDataUrl,itemIds:idsB,identityCue:wdDuoIdentityCue(b,pair?.duoMeta,'B')},sharedAnchorEn,antiUncanny:state.antiUncanny,garmentIds:[...new Set([...idsA,...idsB])],garments:[...itemsA.map(x=>garment(x,'A')),...itemsB.map(x=>garment(x,'B'))],seriesId:dragId('wdseries')};
     }
     if(!wd.person)throw new Error('Сначала загрузите фото или выберите персонажа.');
     const items=wd.selected.map(wdFind);if(items.length<1||items.length>5||items.some(x=>!x))throw new Error('Выберите от 1 до 5 вещей.');
@@ -2793,7 +2800,7 @@
   }
   function wdSameLook(a,b){
     if(!a||!b||Boolean(a.isDuo)!==Boolean(b.isDuo))return false;
-    if(a.isDuo)return a.duoCharId===b.duoCharId&&a.sharedAnchorEn===b.sharedAnchorEn&&['personA','personB'].every(k=>a[k]?.refDataUrl===b[k]?.refDataUrl&&a[k]?.personId===b[k]?.personId&&(a[k]?.itemIds||[]).join('|')===(b[k]?.itemIds||[]).join('|'));
+    if(a.isDuo)return a.duoCharId===b.duoCharId&&a.sharedAnchorEn===b.sharedAnchorEn&&['personA','personB'].every(k=>a[k]?.refDataUrl===b[k]?.refDataUrl&&a[k]?.personId===b[k]?.personId&&(b[k]?.identityCue===undefined||a[k]?.identityCue===b[k]?.identityCue)&&(a[k]?.itemIds||[]).join('|')===(b[k]?.itemIds||[]).join('|'));
     return a.person===b.person&&a.personId===b.personId&&a.garmentIds.join('|')===b.garmentIds.join('|');
   }
   function wdAuthSnapshot(){pullAuthInputs();const a={...state.auth};if(a.provider==='openai'?!a.openaiKey:!a.spicyKey)throw new Error('Укажите API-ключ активного движка в шапке.');return a;}
@@ -2883,7 +2890,8 @@
   function buildWardrobePrompt(shot,spec,prepared){
     if(spec.isDuo){
       const details=['A','B'].map(side=>{const items=spec.garments.filter(g=>g.side===side);return items.length?'OUTFIT '+side+' ('+(side==='A'?'LEFT':'RIGHT')+'): '+items.map((g,i)=>side+' GARMENT '+(i+1)+': '+g.name+' ('+(WD_CATEGORIES[g.category]||'clothing')+(g.subcategory?', '+g.subcategory:'')+')').join('; ')+'.':'OUTFIT '+side+': KEEP ORIGINAL CLOTHING.';});
-      return [WARDROBE_DUO_LOCK,WARDROBE_EXPRESSION_GUARD,prepared.map,...details,shot.prompt,spec.sharedAnchorEn,ANTI_UNCANNY_PROMPT,'One realistic shared photograph, exactly two people; no collage, labels or duplicated subjects.'].filter(Boolean).join(' ');
+      const identity=['A','B'].map(side=>{const m=side==='A'?spec.personA:spec.personB;const label=side==='A'?'LEFT':'RIGHT';const cue=cleanDesc(m?.identityCue||'');return 'PERSON '+side+' ('+label+'): independently preserve the exact facial bone structure, eyes, brows, nose, lips, jaw, hairline, hairstyle, skin tone, apparent age and body proportions of this reference half. Never substitute a generic model or copy Person '+(side==='A'?'B':'A')+'.'+(cue?' Card identity cues (use only physical appearance; ignore clothing, lighting, background, pose and expressions): '+cue+'.':' Use the visual reference alone; do not invent traits.');});
+      return [WARDROBE_DUO_LOCK,prepared.map,...identity,WARDROBE_DUO_EXPRESSION_GUARD,...details,shot.prompt,'Natural editorial poses: distinct body angles, head tilts, expressions and stance; change the camera angle and distance as requested. All selected garments stay on the correct person; show only those within the requested crop.',(spec.antiUncanny??state.antiUncanny)?ANTI_UNCANNY_PROMPT:'','One realistic shared photograph, exactly two people; no collage, labels or duplicated subjects.','Shared scene anchors: '+(spec.sharedAnchorEn||DEFAULT_DUO_SHARED_ANCHORS)+'. Respect shot framing and identity over any conflicting pose or appearance hint.',WARDROBE_DUO_LIGHT_LOCK].filter(Boolean).join(' ');
     }
     const garmentText=spec.garments.map((g,i)=>'GARMENT '+(i+1)+': '+g.name+' ('+(WD_CATEGORIES[g.category]||'clothing')+(g.subcategory?', '+g.subcategory:'')+').').join(' ');
     return [WARDROBE_IDENTITY_LOCK,WARDROBE_EXPRESSION_GUARD,prepared.map,garmentText,shot.prompt,ANTI_UNCANNY_PROMPT,'One realistic photograph, not a diptych or collage.'].join(' ');
@@ -2937,11 +2945,12 @@
     }
     throw new Error('Неизвестный формат референсов.');
   }
+  function wdDisplayShot(i,slot){const base=(wd.duo.enabled?WD_DUO_SHOTS:WD_SHOTS)[i];return slot?.image&&slot?.meta?.slotTitle?{...base,title:slot.meta.slotTitle,ru:slot.meta.descriptionRu||base.ru}:base;}
   function wdRenderResults(){
     hideFrameHover();
     const grid=$('wdResults');grid.replaceChildren();
     for(let i=0;i<WD_SHOTS.length;i++){
-      const shot=WD_SHOTS[i],slot=wd.slots[i]||emptySlot(),card=document.createElement('div');card.className='slot';
+      const slot=wd.slots[i]||emptySlot(),shot=wdDisplayShot(i,slot),card=document.createElement('div');card.className='slot';
       const media=document.createElement('div');media.className='slot-media wd-result-media';const index=document.createElement('span');index.className='slot-index';index.textContent='#'+(i+1);media.append(index);
       if(slot.image){const img=new Image();img.src=slot.image;img.alt=shot.title;img.onclick=()=>openLightbox('Гардеробная · '+shot.title,slot.image);media.append(img);}
       else{const span=document.createElement('span');span.className='muted';span.textContent=slot.status==='loading'?'Генерация…':'Пока нет кадра';media.append(span);}
@@ -3006,7 +3015,7 @@
       const prepared=await prepareWardrobeReferences(spec,auth);
       wd.runSpec=spec;await wdSave();
       for(let i=0;i<6;i++){
-        wdStatus('Кадр '+(i+1)+'/6 · '+WD_SHOTS[i].title);
+        wdStatus('Кадр '+(i+1)+'/6 · '+(spec.isDuo?WD_DUO_SHOTS:WD_SHOTS)[i].title);
         if(await wdRunSlot(i,spec,auth,prepared))count++;
         if(wd.slots[i].pendingTask){wdStatus('Задание кадра '+(i+1)+' выполняется или ожидает получения. Нажмите «Получить результат». Серия остановлена.');return;} if(wd.slots[i].fatal){wdStatus('Серия остановлена: '+wd.slots[i].error);return;} if(wd.slots[i].storageWarning){wdStatus('Кадр получен, но не удалось сохранить все копии. Скачайте ZIP до закрытия окна.');return;}
         if(i<5)await waitMs(500);
@@ -3022,7 +3031,8 @@
       let spec=wdRunSpec();
       if(wd.runSpec&&wd.slots.some(s=>s.image)){
         if(!wdSameLook(spec,wd.runSpec))throw new Error('Образ изменён. Для нового образа нажмите «Создать 6 кадров».');
-        spec=wd.runSpec;
+        const current=spec;spec=wd.runSpec;
+        if(spec.isDuo){spec={...spec,personA:{...spec.personA,identityCue:spec.personA.identityCue??current.personA.identityCue},personB:{...spec.personB,identityCue:spec.personB.identityCue??current.personB.identityCue},antiUncanny:spec.antiUncanny??current.antiUncanny};wd.runSpec=spec;await wdSave();}
       }else{wd.runSpec=spec;await wdSave();}
       wdStatus('Подготовка референсов для кадра '+(i+1)+'…');const prepared=await prepareWardrobeReferences(spec,auth);
       await wdRunSlot(i,spec,auth,prepared);
@@ -3031,7 +3041,7 @@
   }
   function wdExportName(){const names=[...new Set(wd.slots.filter(s=>s.image).map(s=>s.meta?.wardrobe?.name||'Персонаж'))];return safeFilePart(names.length===1?names[0]:'Несколько персонажей')||'Персонаж';}
   function wdMixedSeries(){return new Set(wd.slots.filter(s=>s.image).map(s=>s.meta?.wardrobe?.seriesId||'старый кадр')).size>1;}
-  async function wdContact(){if(!wd.slots.some(s=>s.image))return alert('Нет готовых кадров.');if(wdMixedSeries()&&!confirm('В сетке остались кадры предыдущего образа. Скачать смешанный контакт-лист?'))return;const data=await buildContactSheetDataUrl(wd.slots.map(s=>({...s})),WD_PRESET);downloadDataUrl(data,wdExportName()+'_Гардеробная_contact_sheet.png');}
+  async function wdContact(){if(!wd.slots.some(s=>s.image))return alert('Нет готовых кадров.');if(wdMixedSeries()&&!confirm('В сетке остались кадры предыдущего образа. Скачать смешанный контакт-лист?'))return;const data=await buildContactSheetDataUrl(wd.slots.map(s=>({...s})),{...WD_PRESET,shots:wd.duo.enabled?WD_DUO_SHOTS:WD_SHOTS});downloadDataUrl(data,wdExportName()+'_Гардеробная_contact_sheet.png');}
   function wdZipBlob(files){
     const enc=new TextEncoder(),parts=[],central=[];let offset=0;
     for(const f of files){const nb=enc.encode(f.name),crc=crc32(f.data),local=new Uint8Array(30+nb.length),lv=new DataView(local.buffer);
@@ -3044,7 +3054,7 @@
     if(wd.busy||!wd.slots.some(s=>s.image)||$('wdZip').disabled)return;if(wdMixedSeries()&&!confirm('В сетке остались кадры предыдущего образа. Скачать смешанный ZIP?'))return;const btn=$('wdZip');btn.disabled=true;const original=btn.textContent;btn.textContent='Подготовка ZIP…';
     try{
       const folder=wdExportName()+'_Гардеробная_'+new Date().toISOString().replace(/[:.]/g,'-'),files=[],lines=['ГАРДЕРОБНАЯ · '+APP_VERSION,'Каждый кадр содержит фактический промпт и состав образа.'];
-      for(let i=0;i<6;i++){const s=wd.slots[i],shot=WD_SHOTS[i],m=s.meta||{};lines.push('','['+(i+1)+'] '+shot.title,'STATUS: '+s.status,'MODE: '+(m.wardrobe?.isDuo?'DUO':'SOLO'),'GARMENTS: '+(m.wardrobe?.garments||[]).map(g=>(g.side?g.side+' · ':'')+g.name+' ['+g.id+']').join('; '),'ENGINE: '+(m.wardrobe?.model||m.provider||''),'EN: '+(m.prompt||''),'RU: '+(m.descriptionRu||shot.ru));if(!s.image)continue;const blob=await dataUrlToBlob(s.image);files.push({name:folder+'/'+safeFilePart(shot.title).replace(/\s+/g,'_')+'.'+imageExtension(blob.type),data:new Uint8Array(await blob.arrayBuffer())});}
+      for(let i=0;i<6;i++){const s=wd.slots[i],shot=wdDisplayShot(i,s),m=s.meta||{};lines.push('','['+(i+1)+'] '+shot.title,'STATUS: '+s.status,'MODE: '+(m.wardrobe?.isDuo?'DUO':'SOLO'),'GARMENTS: '+(m.wardrobe?.garments||[]).map(g=>(g.side?g.side+' · ':'')+g.name+' ['+g.id+']').join('; '),'ENGINE: '+(m.wardrobe?.model||m.provider||''),'EN: '+(m.prompt||''),'RU: '+(m.descriptionRu||shot.ru));if(!s.image)continue;const blob=await dataUrlToBlob(s.image);files.push({name:folder+'/'+safeFilePart(shot.title).replace(/\s+/g,'_')+'.'+imageExtension(blob.type),data:new Uint8Array(await blob.arrayBuffer())});}
       files.push({name:folder+'/prompts.txt',data:new TextEncoder().encode('\uFEFF'+lines.join('\n'))});
       const url=URL.createObjectURL(wdZipBlob(files));downloadDataUrl(url,folder+'.zip');setTimeout(()=>URL.revokeObjectURL(url),4000);
     }finally{btn.textContent=original;wdSyncControls();}
