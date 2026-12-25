@@ -221,7 +221,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.25-18</span>
+        <span class="badge" id="versionBadge">v2026.12.25-19</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -298,6 +298,14 @@
         <input type="checkbox" id="antiUncannyChk" checked />
         <span>Анти-зловещая долина (живая кожа, поры, плёнка)</span>
       </label>
+      <div id="fountainBackgroundBox" class="card hidden" style="padding:10px;background:#0f131d;gap:8px;">
+        <label class="toggle-box"><input type="checkbox" id="fountainBackgroundChk" /><span>Фиксировать студийный фон</span></label>
+        <div class="row-2" style="align-items:center;"><button id="fountainBackgroundUpload" type="button">Загрузить фон</button><button id="fountainBackgroundClear" type="button">Убрать фон</button></div>
+        <input id="fountainBackgroundFile" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" />
+        <img id="fountainBackgroundThumb" class="hidden" alt="Референс студийного фона" style="width:100%;height:88px;object-fit:contain;opacity:.85;border-radius:7px;background:#131722;" />
+        <div class="muted" id="fountainBackgroundStatus" role="status">Фон не загружен.</div>
+        <div class="muted">Полный рост / грузик — стена, плинтус и плитка. Крупный план — только стена. Для широкого фонтана камера отъезжает, без сжатия шаров. Файл хранится на этом ПК.</div>
+      </div>
       <div class="topbar-row" style="gap:6px;">
         <label class="muted" id="charDescLabel" for="charDescInput">Описание для генерации (EN)</label>
         <button id="translateDescBtn" type="button" style="padding:3px 8px;font-size:11px;">Перевести на RU</button>
@@ -517,7 +525,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.25-18';
+  const APP_VERSION = 'v2026.12.25-19';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
@@ -563,14 +571,14 @@
       ]
     },
     {
-      id: 'balloon_fountain', name: 'Состав фонтана шаров', description: 'Разбор композиции из шаров на 6 карточек для каталога', calibration: true, isProduct: true,
+      id: 'balloon_fountain', name: 'Состав фонтана шаров', description: '6 реалистичных каталожных кадров: состав, масштаб, позы и единый фон', calibration: true, isProduct: true,
       shots: [
-        { title: '01. Общий вид фонтана', ru: "Общий вид композиции на светлом фоне", prompt: 'Clean e-commerce product photo of the full balloon bouquet from the reference on a neutral light studio background, crisp lighting, no text.' },
-        { title: '02. Верхний акцент', ru: "Крупно верхние шары фонтана", prompt: 'Close-up product shot focusing on the top hero balloons from the reference, glossy highlights, studio lighting.' },
-        { title: '03. Средний ярус', ru: "Средний ярус латексных и фольгированных шаров", prompt: 'Product detail shot of the middle latex and foil balloons from the reference, accurate colors.' },
-        { title: '04. Основание и грузик', ru: "Основание, ленты и грузик", prompt: 'Product shot of the base, ribbons, and weight of the balloon arrangement from the reference.' },
-        { title: '05. Ракурс 3/4', ru: "Студийный ракурс три четверти", prompt: 'Three-quarter studio angle of the balloon bouquet from the reference, clean soft shadow.' },
-        { title: '06. Детали фактуры', ru: "Макро фактуры и блеска шаров", prompt: 'Macro studio shot of balloon sheen, confetti, and ribbon finish from the reference.' }
+        { title: '01. Общий вид фонтана', ru: 'Вся композиция, полный рост при наличии персонажа', framing:'full', prompt: 'Single full-length front-facing catalog photo. Show the complete original balloon arrangement from top to the lowest visible ribbon or existing real weight, with the original person only if present, head to toe. Do not invent a weight or extend unseen ribbons. Keep margin around the widest part.' },
+        { title: '02. Верхний акцент', ru: 'Верхние шары крупно, без доминирующего портрета', framing:'wall', prompt: 'A single tight crop focusing exclusively on the real upper hero balloons, preserving every visible detail, relative size and placement. If the person is in the source, only include a natural partial crop if unavoidable: the face is not the subject. No floor or baseboard.' },
+        { title: '03. Средний ярус', ru: 'Средний ярус композиции крупно', framing:'wall', prompt: 'Single close-up of the actual middle tier of the original balloon arrangement, showing its visible foil and latex shapes, seams and colors as they really appear. Keep original proportions and spatial relations; no rearrangement. No floor or baseboard.' },
+        { title: '04. Смена позы', ru: 'Перенос веса, лёгкий разворот и композиция сбоку', framing:'full', prompt: 'Single full-length catalog photo. If the source contains a person, preserve the same person and outfit, shift weight to the other leg, change arm position naturally while holding the same ribbons and gently turn the torso. Move the entire balloon arrangement slightly to the side as a unit, with a gentle 15–25 degree partial turn maximum and recognizable front surfaces facing camera. If source has no person, do not add one: slightly shift the whole original arrangement and preserve all visible components.' },
+        { title: '05. Лёгкий ракурс 3/4', ru: 'Небольшой полуповорот с сохранением лицевой стороны', framing:'full', prompt: 'Single full-length studio composition with a subtle oblique view, only 15–25 degrees from the original front angle. Keep the front surfaces of all balloons recognizable; avoid rear surfaces or invented hidden geometry. If the person exists, vary torso angle naturally while maintaining exact face and outfit. Entire arrangement remains intact.' },
+        { title: '06. Живой кадр', ru: 'Естественный шаг или небольшой наклон всей композиции', framing:'full', prompt: 'Single candid catalog photograph. If the source contains a person, show the exact same person in the same clothing taking a small natural step or shifting posture, looking toward the balloons; maintain full-body framing. The whole connected balloon bouquet tilts or drifts slightly together; front surfaces remain facing camera within 15–25 degrees. If no person exists, show a subtle natural sway of the original balloon arrangement without adding a person. Keep every balloon, ribbon and existing weight unchanged.' }
       ]
     },
     {
@@ -711,6 +719,7 @@
     slots: PRESETS[0].shots.map(() => ({ status: 'idle', image: null, error: null, meta: null })),
     refDataUrl: null,
     refDataUrlB: null,
+    fountainBackground: {enabled:false,dataUrl:'',name:'',saved:true},
     duoCharIdA: '', charBId: '', duoNameA: '', duoNameB: '', charDescB: '', lastDuoExport: null,
     studioDuoId: '', duoCommonDesc: '', duoDraft: null,
     charDesc: '',
@@ -902,7 +911,7 @@
     if(!$('generateSeriesBtn').disabled)$('generateSeriesBtn').textContent=seriesButtonLabel(p);
     $('contactSheetBtn').textContent='Контакт-лист '+sheetGridLabel(p);
     $('calibrationBox').classList.toggle('hidden', !p.calibration);
-    renderRefPreview();
+    renderRefPreview(); renderFountainBackground();
   }
 
   function restoreDuoState(snap) {
@@ -942,7 +951,7 @@
       $('duoName'+side).value=state['duoName'+side]||findChar(selected)?.name||'';
       sel.disabled=duoBusy(); $('duoName'+side).disabled=duoBusy(); $('duoClear'+side).disabled=duoBusy();
     }
-    $('uploadRefBBtn').disabled=duoBusy(); $('uploadRefBtn').disabled=isDuo&&duoBusy(); $('charDescBInput').value=state.charDescB; $('charDescBInput').disabled=duoBusy();
+    $('uploadRefBBtn').disabled=duoBusy(); $('uploadRefBtn').disabled=(isDuo||currentPreset().id==='balloon_fountain')&&duoBusy(); $('charDescBInput').value=state.charDescB; $('charDescBInput').disabled=duoBusy();
     $('charDescInput').readOnly=isDuo&&duoBusy();
     const b=$('refBPreview'); b.querySelectorAll('img').forEach(n=>n.remove());
     b.querySelector('span')?.classList.toggle('hidden',Boolean(state.refDataUrlB));
@@ -1423,7 +1432,7 @@
   function renderResultsGrid() {
     hideFrameHover();
     const p = currentPreset();
-    renderDuoControls();
+    renderDuoControls(); renderFountainBackground();
     const grid = $('resultsGrid');
     grid.innerHTML = '';
     p.shots.forEach((shot, i) => {
@@ -1509,8 +1518,9 @@
     return state.charDesc;
   }
 
-  function buildFullPrompt(preset, shot, hasRef, index = preset.shots.indexOf(shot), description = state.charDesc, duoPair=null) {
+  function buildFullPrompt(preset, shot, hasRef, index = preset.shots.indexOf(shot), description = state.charDesc, duoPair=null, fountainGuide=null) {
     const parts = [];
+    if(preset.id==='balloon_fountain')return buildFountainPrompt(shot,description,fountainGuide);
     if (preset.isDuo) {
       parts.push(DUO_IDENTITY_LOCK, DUO_SCENE_LOCK);
       parts.push('Vary pose, angle and expressions according to the shot while maintaining the two independent identities. Do not copy the side-by-side guide composition unless requested.');
@@ -1526,6 +1536,64 @@
     if (!preset.isProduct && state.antiUncanny) parts.push(ANTI_UNCANNY_PROMPT);
     if(preset.isDuo)parts.push('DUO SHARED ANCHORS (EN): '+getDuoSharedAnchors(duoPair||currentDuoPair())+'. These are shared environment/appearance-quality hints; the shot direction and each subject identity take precedence.');
     return parts.join(' ');
+  }
+
+  const FOUNTAIN_PRODUCT_LOCK = 'STRICT CATALOG PRODUCT LOCK: the original reference is the sole source of truth for the product. Preserve the exact number and identity of balloons, their real shape, face artwork, inscriptions already present, size, relative proportions, color, material, seams, placement and ribbon attachments. Keep the connected arrangement as one unit; permit only the subtle displacement or limited turn requested in the shot. Preserve exact original person, face, hair, outfit and body proportions if present; never add a person absent from the source. Never invent or reconstruct hidden backs, missing balloons, weights, ribbons, confetti, decorations, dimensions or accessories. Do not add a floor weight unless clearly visible in the original. Do not duplicate or redesign the product. A single realistic photograph only: no split-screen, collages, diagrams, inset panels, graphics, captions, text overlays or labels; preserve only real product print from the original. Source details and shot framing take priority over conflicting description.';
+  function fountainFraming(shot){return shot?.framing==='wall'?'wall':'full';}
+  function buildFountainPrompt(shot,description,guide){
+    const frame=fountainFraming(shot),locked=guide?guide.locked:Boolean(state.fountainBackground.enabled&&state.fountainBackground.dataUrl);
+    const parts=[FOUNTAIN_PRODUCT_LOCK,guide?.mapping||'The source image defines the original bouquet and its person if present.',shot.prompt];
+    if(cleanDesc(description))parts.push('Optional description: '+cleanDesc(description)+'. Ignore any description that conflicts with the original product, framing, or backdrop.');
+    parts.push(frame==='wall'?'FRAMING: a deliberate product close-up, crop around the requested visible balloon tier; no unrelated details.':'FRAMING: frame the whole original arrangement and the person head to toe if present, with comfortable top, side and bottom margins. If composition is wide, move the camera back and extend the set horizontally, preserve proportions and chosen output aspect ratio; do not stretch, compress, scale individual balloons, cut off outer balloons or invent extra ones.');
+    if(locked){
+      parts.push(frame==='wall'?'BACKGROUND LOCK: use only the uploaded studio wall crop as the backdrop. Match its exact neutral grey paint color, matte texture and soft lighting. There must be no floor, tile lines, baseboard, room corner or props in this close-up.':'BACKGROUND LOCK: use the uploaded studio reference as the exact setting, including matching its neutral matte grey wall, same low grey baseboard with thin pale upper edge, pale large-format tile floor, realistic grout-line scale/perspective, and gentle neutral lighting. Preserve the wall/baseboard/floor relationship; all feet and any original visible weight sit on that floor. For a wide composition extend the same wall and large floor tiles sideways without stretching, repeating props, or altering their scale. No seamless cyclorama, replacement background, furniture or decor.');
+      parts.push('FINAL STUDIO LOCK: only this uploaded backdrop is the environmental reference. The other reference defines the subject and balloons, not the room. One coherent scene with consistent light and believable contact shadows; never output reference-board panels, their labels, or a pasted collage.');
+    }
+    return parts.filter(Boolean).join(' ');
+  }
+  async function loadFountainBackground(){
+    const saved=await idbGet('fountain_background_v1');
+    if(saved&&typeof saved.dataUrl==='string'&&/^data:image\/(?:jpeg|png|webp);base64,/i.test(saved.dataUrl))state.fountainBackground={enabled:Boolean(saved.enabled),dataUrl:saved.dataUrl,name:String(saved.name||'Фон'),saved:true};
+  }
+  async function persistFountainBackground(){
+    const bg=state.fountainBackground;
+    bg.saved=Boolean(await idbSet('fountain_background_v1',{enabled:bg.enabled,dataUrl:bg.dataUrl,name:bg.name}));
+    renderFountainBackground();
+  }
+  function renderFountainBackground(){
+    const bg=state.fountainBackground,visible=currentPreset().id==='balloon_fountain',busy=duoBusy();
+    $('fountainBackgroundBox').classList.toggle('hidden',!visible);
+    $('fountainBackgroundChk').checked=Boolean(bg.enabled&&bg.dataUrl);
+    $('fountainBackgroundChk').disabled=busy; $('fountainBackgroundUpload').disabled=busy; $('fountainBackgroundClear').disabled=busy||!bg.dataUrl;
+    const thumb=$('fountainBackgroundThumb');thumb.classList.toggle('hidden',!bg.dataUrl);if(bg.dataUrl){if(thumb.getAttribute('src')!==bg.dataUrl)thumb.src=bg.dataUrl;}else thumb.removeAttribute('src');
+    $('fountainBackgroundStatus').textContent=bg.dataUrl?(bg.enabled?'Фон зафиксирован: ':'Фиксация выключена: ')+bg.name+(bg.saved?' · сохранён локально':' · только до закрытия окна (ошибка записи)'):'Фон не загружен. Загрузите референс один раз.';
+  }
+  async function setFountainBackground(file){
+    if(duoBusy())throw new Error('Дождитесь окончания генерации.');
+    if(!file||!/^image\/(?:jpeg|png|webp)$/.test(file.type)||file.size>12*1024*1024)throw new Error('Выберите JPEG, PNG или WebP до 12 МБ.');
+    let src=await wdToData(file),im=await loadExportImage(src);if(!im.naturalWidth||!im.naturalHeight||im.naturalWidth*im.naturalHeight>80000000)throw new Error('Некорректное или слишком большое фото фона.');
+    if(Math.max(im.naturalWidth,im.naturalHeight)>2400||file.size>4*1024*1024){const c=document.createElement('canvas'),z=Math.min(1,2400/Math.max(im.naturalWidth,im.naturalHeight));c.width=Math.round(im.naturalWidth*z);c.height=Math.round(im.naturalHeight*z);c.getContext('2d').drawImage(im,0,0,c.width,c.height);src=c.toDataURL('image/jpeg',.95);}
+    if(duoBusy())throw new Error('Дождитесь окончания генерации и повторите загрузку фона.');
+    state.fountainBackground={enabled:true,dataUrl:src,name:file.name||'Фон',saved:false};await persistFountainBackground();
+  }
+  async function fountainWallCrop(src){
+    const im=await loadExportImage(src),c=document.createElement('canvas');c.width=im.naturalWidth;c.height=Math.max(1,Math.floor(im.naturalHeight*.72));
+    const ctx=c.getContext('2d');ctx.drawImage(im,0,0,c.width,c.height,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.96);
+  }
+  async function fountainReferenceBoard(subject,bg){
+    const [a,b]=await Promise.all([loadExportImage(subject),loadExportImage(bg)]),c=document.createElement('canvas'),h=1536,half=1536,header=54;c.width=half*2;c.height=h+header;
+    const ctx=c.getContext('2d');ctx.fillStyle='#252525';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#fff';ctx.font='bold 30px sans-serif';ctx.textBaseline='middle';
+    ctx.fillText('A · ORIGINAL SUBJECT / PRODUCT',18,header/2);ctx.fillText('B · STUDIO BACKGROUND ONLY',half+18,header/2);
+    wdDrawContain(ctx,a,0,header,half,h);wdDrawContain(ctx,b,half,header,half,h);
+    return c.toDataURL('image/jpeg',.95);
+  }
+  async function prepareFountainGuide(source,shot,auth,bg=state.fountainBackground){
+    if(!source)throw new Error('Для фонтана загрузите оригинальное фото товара, а не сгенерированный кадр.');
+    if(!bg.enabled)return {locked:false,ref:source,mapping:'Image 1 = original product and original person if present. The background may be adapted to the requested framing.'};
+    if(!bg.dataUrl)throw new Error('Сначала загрузите референс студийного фона.');
+    const background=fountainFraming(shot)==='wall'?await fountainWallCrop(bg.dataUrl):bg.dataUrl;
+    if(auth.provider==='openai'&&wdOfficialOpenAI(auth))return {locked:true,ref:[source,background],mapping:'Image 1 = original subject and exact product; Image 2 = studio backdrop only. Render the original subject in the backdrop, not two panels.'};
+    return {locked:true,ref:await fountainReferenceBoard(source,background),mapping:'Single labeled reference board: left panel A = original subject/product, right panel B = studio background only. Render one coherent photograph using both guides; never reproduce the panel layout or labels.'};
   }
 
   function httpError(message, status) {
@@ -1568,11 +1636,9 @@
       const quality = auth.quality || 'high';
       let res;
       if (referenceDataUrl) {
-        const blob = await dataUrlToBlob(referenceDataUrl);
-        const ext = (blob.type || '').includes('jpeg') ? 'jpg' : 'png';
         const form = new FormData();
-        form.append('model', model); form.append('quality', quality); form.append('size', size);
-        form.append('prompt', prompt); form.append('image', blob, `reference.${ext}`);
+        form.append('model', model); form.append('quality', quality); form.append('size', size);form.append('prompt',prompt);
+        if(Array.isArray(referenceDataUrl)){for(let i=0;i<referenceDataUrl.length;i++){const blob=await dataUrlToBlob(referenceDataUrl[i]);form.append('image[]',blob,(i===0?'subject':'studio_background')+'.'+imageExtension(blob.type));}}else{const blob=await dataUrlToBlob(referenceDataUrl),ext=(blob.type||'').includes('jpeg')?'jpg':'png';form.append('image',blob,`reference.${ext}`);}
         res = await imageFetch(`${root}/images/edits`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form });
       } else {
         res = await imageFetch(`${root}/images/generations`, {
@@ -1653,7 +1719,7 @@
     drawCoverFit(ctx,b,half+gap,0,half,canvas.height);
     return canvas.toDataURL('image/jpeg',0.92);
   }
-  async function generateSlot(index) {
+  async function generateSlot(index,fountainSnapshot=null) {
     const preset = currentPreset();
     const shot = preset.shots[index];
     if (!shot || state.slots[index]?.status === 'loading') return;
@@ -1663,7 +1729,7 @@
     const soloId=id=>{const c=findChar(id);return c&&c.kind!=='duo'?c.id:'';};
     const charId = preset.isDuo ? (duoPair?.duoId||'') : soloId(prevMeta.characterId)||soloId(state.activeCharId)||soloId(state.duoCharIdA)||'';
     const character = !preset.isProduct ? findChar(charId) : null;
-    let refSource = state.refDataUrl || previousImage || character?.image || character?.sections?.refs?.[0]?.image || null;
+    let refSource = preset.id==='balloon_fountain'?((fountainSnapshot?fountainSnapshot.source:state.refDataUrl)||null):(state.refDataUrl || previousImage || character?.image || character?.sections?.refs?.[0]?.image || null);
     const duoRefs=preset.isDuo?[state.refDataUrl,state.refDataUrlB]:null;
     state.slots[index] = { status: 'loading', image: previousImage, error: null, meta: prevMeta };
     renderResultsGrid();
@@ -1675,10 +1741,11 @@
         refSource=await combineDuoReferences(...duoRefs);
       }
       const desc = duoPair ? duoDescription(duoPair) : await resolveCharacterDescription(preset, charId);
-      const fullPrompt = buildFullPrompt(preset, shot, Boolean(refSource), index, desc, duoPair);
+      const fountainGuide=preset.id==='balloon_fountain'?await prepareFountainGuide(refSource,shot,auth,fountainSnapshot?.background||state.fountainBackground):null;
+      const fullPrompt = buildFullPrompt(preset, shot, Boolean(refSource), index, desc, duoPair,fountainGuide);
       const descriptionRu = !duoPair && cleanDesc(desc) === cleanDesc(state.charDescRuSource) ? state.charDescRu : '';
       const promptFlags = { identityLock: Boolean(refSource) && (preset.isDuo||state.identityLock), antiUncanny: state.antiUncanny };
-      const imgUrl = await generateImageWithRetry(fullPrompt, refSource, auth, attempt => {
+      const imgUrl = await generateImageWithRetry(fullPrompt, fountainGuide?fountainGuide.ref:refSource, auth, attempt => {
         state.slots[index].retryAttempt = attempt;
         renderResultsGrid();
       });
@@ -1686,7 +1753,7 @@
         presetId: preset.id, presetName: preset.name,
         slotIndex: index + 1, slotTitle: shot.title,
         provider: auth.provider, createdAt: new Date().toISOString(),
-        prompt: fullPrompt, descriptionEn: desc, descriptionRu, promptFlags, favorite: Boolean(prevMeta.favorite), characterId: charId, ...(duoPair?{duoPair}:{})
+        prompt: fullPrompt, descriptionEn: desc, descriptionRu, promptFlags, favorite: Boolean(prevMeta.favorite), characterId: charId, ...(duoPair?{duoPair}:{}), ...(fountainGuide?{fountain:{backgroundLocked:fountainGuide.locked,framing:fountainFraming(shot),referenceMode:Array.isArray(fountainGuide.ref)?'separate-images':fountainGuide.locked?'reference-board':'original-only'}}:{})
       };
       state.slots[index] = { status: 'done', image: imgUrl, error: null, meta };
       const item = { id: `${Date.now()}_${index}`, image: imgUrl, ...meta };
@@ -1705,12 +1772,14 @@
     const btn = $('generateSeriesBtn');
     if (btn.disabled || state.slots.some(s => s.status === 'loading')) return;
     if (currentPreset().isDuo && (!state.refDataUrl || !state.refDataUrlB || state.refDataUrl===state.refDataUrlB || (state.duoCharIdA&&state.duoCharIdA===state.charBId))) return alert('Для «Вдвоём» нужны два разных референса A и B.');
+    if(currentPreset().id==='balloon_fountain'&&(!state.refDataUrl||state.fountainBackground.enabled&&!state.fountainBackground.dataUrl))return alert('Загрузите оригинальное фото товара и, при включённой фиксации, фото фона.');
     const total=currentPreset().shots.length;
-    btn.disabled = true;
+    const fountainSnapshot=currentPreset().id==='balloon_fountain'?{source:state.refDataUrl,background:{...state.fountainBackground}}:null;
+    btn.disabled = true;renderFountainBackground();
     try {
       for (let i = 0; i < total; i++) {
         btn.textContent = `Генерация ${i + 1}/${total}...`;
-        await generateSlot(i);
+        await generateSlot(i,fountainSnapshot);
         if (i < total-1) await waitMs(500);
       }
     } finally { btn.disabled = false; btn.textContent = seriesButtonLabel(); renderResultsGrid(); }
@@ -2293,6 +2362,10 @@
       }
     } catch (e) { alert(e.message); }
   };
+  $('fountainBackgroundUpload').onclick=()=>{if(!duoBusy())$('fountainBackgroundFile').click();};
+  $('fountainBackgroundFile').onchange=async()=>{const el=$('fountainBackgroundFile');try{if(el.files?.[0])await setFountainBackground(el.files[0]);}catch(e){alert(e.message||String(e));}finally{el.value='';renderFountainBackground();}};
+  $('fountainBackgroundChk').onchange=async()=>{if(duoBusy()){renderFountainBackground();return;}const bg=state.fountainBackground;if($('fountainBackgroundChk').checked&&!bg.dataUrl){renderFountainBackground();$('fountainBackgroundFile').click();return;}bg.enabled=$('fountainBackgroundChk').checked;await persistFountainBackground();};
+  $('fountainBackgroundClear').onclick=async()=>{if(duoBusy())return;state.fountainBackground={enabled:false,dataUrl:'',name:'',saved:false};await persistFountainBackground();};
   $('identityLockChk').onchange = () => { state.identityLock = $('identityLockChk').checked; persistAppState(); };
   $('antiUncannyChk').onchange = () => { state.antiUncanny = $('antiUncannyChk').checked; persistAppState(); };
   $('charDescInput').oninput = () => { state.autoCharDesc = null; state.charDesc = $('charDescInput').value; syncDescriptionTranslation(); persistAppState(); };
@@ -3100,7 +3173,7 @@
 
   wdBind();
   (async function init() {
-    await loadAuth(); await loadAppState(); syncAuthInputs();
+    await loadAuth(); await loadAppState(); await loadFountainBackground(); syncAuthInputs();
     if (state.activeCharId&&findChar(state.activeCharId)?.kind!=='duo') await resolveCharacterDescription(currentPreset(), state.activeCharId);
     $('charDescInput').value = state.charDesc; syncDescriptionTranslation(); $('identityLockChk').checked = state.identityLock; $('antiUncannyChk').checked = state.antiUncanny;
     renderPresets(); renderStudioMeta(); renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
