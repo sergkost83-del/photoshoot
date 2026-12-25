@@ -227,7 +227,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.25-23</span>
+        <span class="badge" id="versionBadge">v2026.12.25-24</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -541,7 +541,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.25-23';
+  const APP_VERSION = 'v2026.12.25-24';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
@@ -555,6 +555,7 @@
     'DUO IDENTITY LOCK: The uploaded reference image is a side-by-side diptych. LEFT half = Subject A. RIGHT half = Subject B. Keep both people strictly separate with their exact faces, hair, body proportions, and outfits. NEVER swap, blend, or merge faces between Subject A and Subject B.';
   const DUO_SCENE_LOCK = 'Generate exactly two distinct people together in ONE continuous scene, not a diptych, split screen, collage or two separate portraits. Match each person independently to their own half: face geometry, skin tone, apparent age, hairstyle, body proportions, relative height where visible, clothing and identity markers. Never duplicate a subject or apply one person’s description to the other. Output placement and pose follow the requested shot.';
   const AFTERCLUB_HOME_LOCK = 'AFTERCLUB HOME: every frame is indoors in the same private apartment immediately after returning from the nightclub at night, before sleep. The club, outdoor streets and daytime must never be shown. Keep both core identities, facial anatomy, hair color and body proportions; permit temporary messy damp hair, makeup smudges, sweat, and expressive laughter as explicitly directed. Natural practical room light and smartphone flash belong to this scene, not the reference lighting. Exactly two people, anatomically distinct; mirror images are physically accurate reflections of the same two, never extra people. Follow the intended crop and location of each shot.';
+  const AFTERCLUB_BADDIES_TONE = "AFTERCLUB BADDIES TONE: Two adult women, bold irreverent party-trash / baddie energy, asymmetric cocky smirks, challenging glances, playful duck faces or winks only as directed by the individual shot; avoid sweet posing or identical expressions. Harsh on-camera smartphone or point-and-shoot flash, crisp shadows, raw 35mm texture, occasional red-pink practical neon reflections where appropriate. Preserve both independent reference identities, outfits and body proportions; allow temporary makeup smears, damp clumped hair and natural creasing. The requested shot composition and original outfit identities take priority.";
   const ANTI_DUPLICATE_PROMPT =
     'ANTI-DUPLICATE DIVERSITY: Create a genuinely distinct shot from the reference frame. Change camera distance, body pose, head angle, and facial expression so this frame is NOT a copy or crop of the input photo. Do NOT force screaming mouths or eyeglasses unless explicitly requested in the shot prompt.';
   const ANTI_UNCANNY_PROMPT =
@@ -733,6 +734,44 @@
           "title": "06. Финал в упор (пик хаоса)",
           "ru": "Максимально крупно только оба лица: пот, потёкшая тушь, слипшиеся пряди, довольные улыбки",
           "prompt": "Extreme tight close-up direct-flash portrait filling the frame with ONLY both faces pressed cheek-to-cheek inside a dimly lit messy apartment before crashing. Heavy glistening sweat droplets, noticeable smudged mascara streaks under eyes, damp clumped hair strands stuck to temples and cheeks, tipsy glazed eyes, genuine ecstatic grins. Maximum anti-uncanny realism: deep skin pores, fine lines, uneven redness, zero plastic smoothing, zero face blending."
+        }
+      ]
+    },
+    {
+      "id": "afterclub_baddies_trash",
+      "name": "После клуба: сучки-бэдди",
+      "description": "Дерзкий ночной дуэт после клуба: наглые позы, вспышка в лоб, размазанный грим и квартирный угар",
+      "isDuo": true,
+      "shots": [
+        {
+          "title": "01. Ввалились в прихожую",
+          "ru": "Наглый вход с порога, ухмылки, куртки и туфли на полу",
+          "prompt": "Aggressive direct-flash candid shot in a messy apartment entryway at 4 AM. Two distinct cocky party baddies stumbling in with smug smirks, predatory grins, and zero shame, jackets and heels kicked everywhere. Heavy black mascara streaks, smeared dark lipstick, wet clumped hair strands, strict LEFT/RIGHT identity lock, raw unretouched pores."
+        },
+        {
+          "title": "02. Кухня на кураже",
+          "ru": "Дерзкие ракурсы у стола, еда и бутылки вразброс",
+          "prompt": "Chaotic late-night kitchen flash photo with takeout boxes, spilled drinks, and phones scattered around. Both distinct women in wrecked clubwear leaning over the counter, one biting/licking food or teasing the camera, the other smirking with a drink. Sweaty skin sheen, ruined eye makeup, zero face blending."
+        },
+        {
+          "title": "03. Зеркало в ванной",
+          "ru": "Вызывающие гримасы в отражении, тушь и помада поплыли",
+          "prompt": "Harsh vanity-light mirror shot in a cramped wet bathroom, cosmetics and tissues dumped around the sink. Both distinct baddies posing provocatively into the glass, duck faces, tongue out or winking, blackened mascara smears, matted wet hair, sharp skin texture, strict identity separation."
+        },
+        {
+          "title": "04. Разгром на диване",
+          "ru": "Развалились на диване в вызывающих позах, ноги в кадре",
+          "prompt": "Wide direct-flash living room shot amid strewn pillows, clothes, and trash. Both distinct women sprawled across the couch in bold, unapologetic, provocative legs-up poses, laughing wickedly at the camera. Harsh shadows, raw 35mm grit, no swapped faces or outfits."
+        },
+        {
+          "title": "05. На полу в коридоре",
+          "ru": "Низкий угол, дерзкий взгляд снизу вверх, вспышка",
+          "prompt": "Low-angle smartphone flash shot sitting on a cluttered apartment hallway floor. Both distinct women leaning back against the wall with attitude, chin up, smug expressions, tangled damp hair, shiny sweaty skin, realistic anatomy and proportions."
+        },
+        {
+          "title": "06. В упор (без тормозов)",
+          "ru": "Максимально близко оба лица: пот, разводы, наглые рожицы",
+          "prompt": "Extreme tight close-up direct-flash portrait filling the frame with ONLY both faces pressed cheek-to-cheek, cropped tightly at chin and brows. Heavy sweat, thick black mascara runoff, smeared lip gloss, clumped wet hair plastered to skin, cocky tipsy grins, deep pores, zero plastic smoothing, zero face blending."
         }
       ]
     },
@@ -1600,7 +1639,8 @@
     if(preset.id==='balloon_fountain')return buildFountainPrompt(shot,description,fountainGuide);
     if (preset.isDuo) {
       parts.push(DUO_IDENTITY_LOCK, DUO_SCENE_LOCK);
-      if(preset.id==='afterclub_home_chaos')parts.push(AFTERCLUB_HOME_LOCK);
+      if(preset.id==='afterclub_home_chaos'||preset.id==='afterclub_baddies_trash')parts.push(AFTERCLUB_HOME_LOCK);
+      if(preset.id==='afterclub_baddies_trash')parts.push(AFTERCLUB_BADDIES_TONE);
       parts.push('Vary pose, angle and expressions according to the shot while maintaining the two independent identities. Do not copy the side-by-side guide composition unless requested.');
     } else if (!preset.isProduct && hasRef && state.identityLock) parts.push(IDENTITY_LOCK_PROMPT);
     if (!preset.isProduct && !preset.isDuo) {
@@ -2106,7 +2146,10 @@
     const ruLock=preset.isDuo?'Два отдельных персонажа: A ('+pair.nameA+') и B ('+pair.nameB+'). Внешность, пропорции, одежда каждого неизменны, без смешивания или подмены лиц.':preset.isProduct?'Сохранить форму, цвет, комплектацию и детали предмета.':multiple?'Сохранить внешность каждого персонажа по его собственному кадру и референсу.':'Жёсткое удержание внешности, пропорций и одежды '+charName+(descRu?' ('+descRu+')':'')+'.';
     lines.push('','============================================================','2. VERTICAL VIDEO SCRIPT — 10s, 9:16 (EN + RU)','============================================================',
       'EN: 9:16, 10 seconds. '+enLock+' Real 35mm camera motion, natural textures, no morphing or plastic CGI.'+(pair?' DUO SHARED ANCHORS (EN): '+getDuoSharedAnchors(pair)+'.':''),
-      ...(preset.id==='afterclub_home_chaos'?[
+      ...(preset.id==='afterclub_baddies_trash'?[
+      '- 0.0–3.3s (Shots 01–02): Cocky smirks in the apartment entryway; playful, defiant poses at the kitchen counter, raw direct flash.',
+      '- 3.3–6.8s (Shots 03–04): Messy makeup and cheeky faces in the actual bathroom mirror, then wicked laughter on the living-room couch.',
+      '- 6.8–10.0s (Shots 05–06): Low-angle hallway smartphone flash, then both faces cheek-to-cheek, bold crooked grins, sharp unretouched detail. Stay in the same apartment before sleep.']:preset.id==='afterclub_home_chaos'?[
       '- 0.0–3.3s (Shots 01–02): Stumble through the apartment entryway, then laugh over late-night takeout in the kitchen.',
       '- 3.3–6.8s (Shots 03–04): Messy makeup in the bathroom mirror; cut to both laughing on the living-room couch.',
       '- 6.8–10.0s (Shots 05–06): Smartphone flash in the hallway; finish on both faces pressed cheek-to-cheek. Stay indoors, before sleep.']:preset.isDuo&&preset.shots.length===9?[
@@ -2117,7 +2160,10 @@
       '- 3.3–6.8s (Shots 03–04): Change angle and show natural movement or detail.',
       '- 6.8–10.0s (Shots 05–06): Atmospheric finish with coherent scale, texture and light.']),
       '', 'RU: 9:16, 10 секунд. '+ruLock+' Живая операторская съёмка, натуральная фактура, без морфинга.',
-      ...(preset.id==='afterclub_home_chaos'?[
+      ...(preset.id==='afterclub_baddies_trash'?[
+      '- 0.0–3.3 сек (кадры 01–02): наглые ухмылки в прихожей, дерзкие позы у стола на кухне, вспышка в лоб.',
+      '- 3.3–6.8 сек (кадры 03–04): дерзкие гримасы в зеркале ванной, затем хохот на диване.',
+      '- 6.8–10.0 сек (кадры 05–06): низкий угол со вспышкой в коридоре, финал — два лица щека к щеке, потёкший грим, наглые улыбки. Только одна квартира, до сна.']:preset.id==='afterclub_home_chaos'?[
       '- 0.0–3.3 сек (кадры 01–02): ввалились в прихожую, смеются над коробкой пиццы на кухне.',
       '- 3.3–6.8 сек (кадры 03–04): дурачатся у зеркала в ванной, затем хохочут на диване.',
       '- 6.8–10.0 сек (кадры 05–06): вспышка телефона в коридоре; финал — оба лица щека к щеке. Только квартира, до сна.']:preset.isDuo&&preset.shots.length===9?[
