@@ -21,6 +21,7 @@
     }
     * { box-sizing: border-box; }
     select option { background: #131722; color: #eef2ff; }
+    html { overflow-y: auto; overscroll-behavior-y: auto; scroll-padding-bottom: 112px; }
     body {
       margin: 0;
       font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
@@ -28,7 +29,7 @@
       color: var(--text);
       min-height: 100vh;
     }
-    .app { max-width: 1580px; margin: 0 auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+    .app { max-width: 1580px; margin: 0 auto; padding: 18px 18px max(112px, calc(env(safe-area-inset-bottom, 0px) + 32px)); display: flex; flex-direction: column; gap: 16px; }
     .topbar {
       background: var(--panel); border: 1px solid var(--border);
       border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 12px;
@@ -69,7 +70,12 @@
     }
     .card h3, .card h4 { margin: 0; }
     .muted { color: var(--muted); font-size: 12px; line-height: 1.45; }
-    .presets { display: grid; grid-template-columns: 1fr; gap: 7px; max-height: 310px; overflow: auto; }
+    .presets { display: grid; grid-template-columns: 1fr; gap: 7px; max-height: 310px; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: auto; scrollbar-gutter: stable; align-content: start; }
+    .presets.expanded { max-height: none; overflow: visible; scrollbar-gutter: auto; }
+    .presets:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+    .preset-scroll-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .preset-scroll-actions button { padding: 4px 8px; font-size: 11px; }
+    #generateSeriesBtn { scroll-margin-bottom: 96px; }
     .preset-item {
       text-align: left; padding: 10px 12px; border-radius: 11px;
       background: var(--panel-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px;
@@ -221,7 +227,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.25-22</span>
+        <span class="badge" id="versionBadge">v2026.12.25-23</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -272,8 +278,8 @@
 
   <main id="tab-studio" class="layout">
     <aside class="card">
-      <h3>Пресеты (12)</h3>
-      <div class="presets" id="presetsList"></div>
+      <div class="topbar-row"><h3 id="presetsHeading">Пресеты</h3><div class="preset-scroll-actions"><button id="expandPresetsBtn" type="button" aria-controls="presetsList" aria-expanded="false">Развернуть ↓</button><button id="jumpToGenerateBtn" type="button">К созданию ↓</button></div></div>
+      <div class="presets" id="presetsList" tabindex="0" role="region" aria-labelledby="presetsHeading"></div>
       <h3 id="refHeading">Референс / Исходник</h3>
       <div id="duoAControls" class="hidden" style="display:grid;gap:6px;">
         <label class="muted" for="duoSelectA">Персонаж A · левая половина</label>
@@ -535,7 +541,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.25-22';
+  const APP_VERSION = 'v2026.12.25-23';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
@@ -937,8 +943,24 @@
     else { state.auth.spicyKey = key; state.auth.spicyBaseUrl = base || PROVIDERS.nano_banana_3.baseUrl; }
   }
 
+  let presetsExpanded=false;
+  function syncPresetListVisibility(){
+    const box=$('presetsList'),btn=$('expandPresetsBtn');
+    box.classList.toggle('expanded',presetsExpanded);
+    btn.textContent=presetsExpanded?'Свернуть ↑':'Развернуть ↓';
+    btn.setAttribute('aria-expanded',String(presetsExpanded));
+  }
+  function revealActivePreset(){
+    const box=$('presetsList'),active=box.querySelector('.preset-item.active');
+    if(presetsExpanded||!active||!box.clientHeight)return;
+    const visible=box.getBoundingClientRect(),item=active.getBoundingClientRect();
+    if(item.top<visible.top)box.scrollTop-=visible.top-item.top;
+    else if(item.bottom>visible.bottom)box.scrollTop+=item.bottom-visible.bottom;
+  }
   function renderPresets() {
-    const box = $('presetsList');
+    const box = $('presetsList'), previousScroll=box.scrollTop;
+    $('presetsHeading').textContent='Пресеты ('+PRESETS.length+')';
+    syncPresetListVisibility();
     box.innerHTML = '';
     PRESETS.forEach((preset) => {
       const btn = document.createElement('button');
@@ -953,7 +975,10 @@
       };
       box.appendChild(btn);
     });
+    if(!presetsExpanded){box.scrollTop=previousScroll;revealActivePreset();}
   }
+  $('expandPresetsBtn').onclick=()=>{presetsExpanded=!presetsExpanded;syncPresetListVisibility();if(!presetsExpanded)revealActivePreset();};
+  $('jumpToGenerateBtn').onclick=()=>{$('generateSeriesBtn').scrollIntoView({block:'end',inline:'nearest',behavior:'smooth'});};
 
   function renderStudioMeta() {
     const p = currentPreset();
@@ -2412,6 +2437,7 @@
     $('tab-characters').classList.toggle('hidden', tab !== 'characters');
     $('tab-wardrobe').classList.toggle('hidden',tab!=='wardrobe');
     if(tab==='wardrobe'){wdRenderPerson();wdRenderOutfit();wdRenderResults();}
+    if(tab==='studio')revealActivePreset();
   }
 
   async function checkUpdates(silent = false) {
