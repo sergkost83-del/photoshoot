@@ -221,7 +221,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.25-19</span>
+        <span class="badge" id="versionBadge">v2026.12.25-20</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -300,11 +300,16 @@
       </label>
       <div id="fountainBackgroundBox" class="card hidden" style="padding:10px;background:#0f131d;gap:8px;">
         <label class="toggle-box"><input type="checkbox" id="fountainBackgroundChk" /><span>Фиксировать студийный фон</span></label>
-        <div class="row-2" style="align-items:center;"><button id="fountainBackgroundUpload" type="button">Загрузить фон</button><button id="fountainBackgroundClear" type="button">Убрать фон</button></div>
+        <div class="row-2" style="align-items:center;"><button id="fountainBackgroundUpload" type="button">Заменить фон</button><button id="fountainBackgroundClear" type="button">Отключить фон</button></div>
         <input id="fountainBackgroundFile" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" />
         <img id="fountainBackgroundThumb" class="hidden" alt="Референс студийного фона" style="width:100%;height:88px;object-fit:contain;opacity:.85;border-radius:7px;background:#131722;" />
         <div class="muted" id="fountainBackgroundStatus" role="status">Фон не загружен.</div>
-        <div class="muted">Полный рост / грузик — стена, плинтус и плитка. Крупный план — только стена. Для широкого фонтана камера отъезжает, без сжатия шаров. Файл хранится на этом ПК.</div>
+        <div class="muted">Полный рост / грузик — стена, плинтус и плитка. Крупный план — только стена. Фон закреплён в Библиотеке; снятие галочки не удаляет его.</div>
+        <label class="muted" for="fountainOutputSize">Размер готовой фотографии</label>
+        <select id="fountainOutputSize" style="width:100%;"><option value="1200x1600">Сайт · 1200×1600 (3:4)</option><option value="1200x1200">Flowwow · 1200×1200 (1:1)</option></select>
+        <button id="fountainFitExisting" type="button">Подогнать готовые кадры</button>
+        <div class="muted">Размер файлов, а не слотов. Новые фото — JPEG 95%, без растягивания. Для широких композиций оставляем поля и расширяем фон.</div>
+        <label class="toggle-box"><input type="checkbox" id="fountainExpressionChk" checked /><span>Разнообразить взгляд и микромимику</span></label>
       </div>
       <div class="topbar-row" style="gap:6px;">
         <label class="muted" id="charDescLabel" for="charDescInput">Описание для генерации (EN)</label>
@@ -366,6 +371,10 @@
         <button id="bulkDeleteBtn" type="button">Удалить</button>
         <button id="clearLibBtn" type="button">Очистить</button>
       </div>
+    </div>
+    <div id="fountainPinnedLibrary" class="card" style="padding:10px;display:flex;flex-direction:row;align-items:center;gap:12px;background:#0f131d;">
+      <img id="fountainPinnedThumb" class="hidden" alt="Фон Шаршарики" style="width:100px;height:120px;object-fit:contain;background:#131722;border-radius:8px;" />
+      <div style="flex:1;min-width:0;"><h4>📌 Студийный фон · Шаршарики</h4><div class="muted" id="fountainPinnedStatus"></div><div class="actions" style="margin-top:8px"><button id="fountainPinnedReplace" type="button">Заменить фон</button><button id="fountainPinnedUse" type="button">Использовать в фонтане</button></div></div>
     </div>
     <div class="dnd-hint">Перетащите кадр на другую карточку для изменения порядка или на персонажа / Студию.</div>
     <div class="library-grid" id="libraryGrid"></div>
@@ -525,8 +534,9 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.25-19';
+  const APP_VERSION = 'v2026.12.25-20';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
+  const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
   const STORE_NAME = 'kv';
   const EMPTY_AVATAR = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="32" fill="#2a3247"/><circle cx="32" cy="24" r="11" fill="#9aa6c4"/><path d="M12 58c3-12 13-18 20-18s17 6 20 18" fill="#9aa6c4"/></svg>');
@@ -720,6 +730,7 @@
     refDataUrl: null,
     refDataUrlB: null,
     fountainBackground: {enabled:false,dataUrl:'',name:'',saved:true},
+    fountainOutputSize:'1200x1600', fountainExpressions:true, fountainFitBusy:false,
     duoCharIdA: '', charBId: '', duoNameA: '', duoNameB: '', charDescB: '', lastDuoExport: null,
     studioDuoId: '', duoCommonDesc: '', duoDraft: null,
     charDesc: '',
@@ -895,7 +906,7 @@
       btn.className = 'preset-item' + (preset.id === state.activePresetId ? ' active' : '');
       btn.innerHTML = `<div class="preset-head"><span>${preset.name}</span><span class="muted">${preset.shots.length} кадров</span></div><div class="muted">${preset.description}</div>`;
       btn.onclick = () => {
-        if ($('generateSeriesBtn').disabled || state.slots.some(s => s.status === 'loading')) return;
+        if (duoBusy()) return;
         state.activePresetId = preset.id;
         state.slots = normalizePresetSlots(null,preset);
         renderPresets(); renderStudioMeta(); renderResultsGrid(); persistAppState();
@@ -926,7 +937,7 @@
     state.duoDraft=null;
     state.lastDuoExport = snap.lastDuoExport && Number.isSafeInteger(snap.lastDuoExport.number) ? snap.lastDuoExport : null;
   }
-  function duoBusy() { return $('generateSeriesBtn').disabled || state.slots.some(s => s.status === 'loading'); }
+  function duoBusy() { return state.fountainFitBusy || $('generateSeriesBtn').disabled || state.slots.some(s => s.status === 'loading'); }
   function setDuoReference(side, src, ch = null) {
     if(ch?.kind==='duo')throw new Error('Для одного участника выберите одиночную карточку, не дуэт.');
     state.studioDuoId='';state.duoCommonDesc='';
@@ -1395,6 +1406,7 @@
       const frame=resolveFrame(payload),meta=frame?.meta||fallback,owner=frame&&frameOwner(frame);
       if(meta.prompt||meta.presetName){const info=document.createElement('div');info.className='muted';info.textContent=[meta.presetName,meta.slotTitle||meta.title,meta.provider,meta.createdAt?new Date(meta.createdAt).toLocaleString('ru-RU'):''].filter(Boolean).join(' · ');pop.appendChild(info);if(meta.prompt)add(pop,'Копировать промпт',()=>copyFrameInfo(meta,true));add(pop,'Копировать инфо',()=>copyFrameInfo(meta));}
       if(frame){
+        if(meta.presetId==='balloon_fountain'||payload.kind==='slot'&&currentPreset().id==='balloon_fountain')add(pop,'Скачать JPEG · '+state.fountainOutputSize.replace('x','×'),async()=>{const size=state.fountainOutputSize,out=meta.fountain?.outputSize===size&&meta.fountain?.fileFormat==='jpeg'?frame.image:await fitFountainPhoto(frame.image,size);downloadDataUrl(out,cardDownloadName(frame,payload).replace(/\.png$/i,'.jpg'));});
         add(pop,'Скачать PNG',()=>downloadFramePng(frame,payload));
         if(payload.kind!=='character'){
           const assign=group('Закрепить за персонажем');
@@ -1483,12 +1495,12 @@
 
       const regenBtn = document.createElement('button');
       regenBtn.type = 'button'; regenBtn.textContent = 'Перегенерить';
-      regenBtn.disabled = slot.status === 'loading' || $('generateSeriesBtn').disabled;
+      regenBtn.disabled = slot.status === 'loading' || $('generateSeriesBtn').disabled || state.fountainFitBusy;
       regenBtn.onclick = () => generateSlot(i);
 
       const impBtn = document.createElement('button');
       impBtn.type = 'button'; impBtn.textContent = 'Импорт';
-      impBtn.disabled = slot.status === 'loading' || $('generateSeriesBtn').disabled;
+      impBtn.disabled = slot.status === 'loading' || $('generateSeriesBtn').disabled || state.fountainFitBusy;
       impBtn.onclick = () => importToSlot(i);
 
       actions.append(regenBtn, impBtn);
@@ -1540,33 +1552,90 @@
 
   const FOUNTAIN_PRODUCT_LOCK = 'STRICT CATALOG PRODUCT LOCK: the original reference is the sole source of truth for the product. Preserve the exact number and identity of balloons, their real shape, face artwork, inscriptions already present, size, relative proportions, color, material, seams, placement and ribbon attachments. Keep the connected arrangement as one unit; permit only the subtle displacement or limited turn requested in the shot. Preserve exact original person, face, hair, outfit and body proportions if present; never add a person absent from the source. Never invent or reconstruct hidden backs, missing balloons, weights, ribbons, confetti, decorations, dimensions or accessories. Do not add a floor weight unless clearly visible in the original. Do not duplicate or redesign the product. A single realistic photograph only: no split-screen, collages, diagrams, inset panels, graphics, captions, text overlays or labels; preserve only real product print from the original. Source details and shot framing take priority over conflicting description.';
   function fountainFraming(shot){return shot?.framing==='wall'?'wall':'full';}
+  const FOUNTAIN_FORMATS = Object.freeze({
+    '1200x1600':{width:1200,height:1600,providerSize:'1024x1536',ratio:'3:4'},
+    '1200x1200':{width:1200,height:1200,providerSize:'1024x1024',ratio:'1:1'}
+  });
+  const fountainFormat = value => FOUNTAIN_FORMATS[value] || FOUNTAIN_FORMATS['1200x1600'];
+  const FOUNTAIN_EXPRESSIONS = Object.freeze([
+    [['camera','Head nearly straight, chin relaxed, soft eye contact with camera, subtle closed-mouth smile.'],['left','Head turned 10–15 degrees to her left, eyes return gently to camera, relaxed lips.'],['right','Head turned 10–15 degrees to her right, eyes toward camera, a slight asymmetric smile.']],
+    [['balloons','If a face happens to appear at the edge, a brief downward glance at the balloon ribbons, otherwise omit the face.'],['camera','If a face happens to appear at the edge, relaxed gaze just beside the lens; otherwise omit the face.']],
+    [['balloons','Head turned slightly toward the main balloon, eyes looking at its artwork, faint amused smile.'],['camera','Gentle three-quarter head turn, eyes briefly meet camera, neutral relaxed lips.'],['down','A modest chin dip, eyes briefly toward the hand holding ribbons, quiet relaxed expression.']],
+    [['right','Head rotates 10–20 degrees to her right while changing weight, eyes toward an off-camera point, slight natural smile.'],['left','Head turns 10–20 degrees to her left, eyes glance back toward lens, soft asymmetric smile.'],['balloons','Head gently tilts toward balloons, eyes follow their upper tier, a small candid smile.']],
+    [['camera','Keep the prescribed torso angle; head independently turns a little back toward camera, subtle neutral expression.'],['left','Keep the prescribed torso angle; head angles 10 degrees the other way, eyes just past lens, relaxed mouth.'],['down','Keep the prescribed torso angle; a slight head tilt and glance toward ribbon hand, no exaggerated expression.']],
+    [['balloons','During the small step, head turns toward balloons, eyes follow them, a spontaneous restrained smile.'],['right','During the small step, a brief 10–15 degree glance to her right, gentle natural half-smile.'],['camera','During the small step, head gently turns back toward camera; soft eyes, relaxed closed-mouth smile.']]
+  ]);
+  function chooseFountainExpression(index,avoid='',enabled=state.fountainExpressions){
+    if(!enabled)return null;
+    const all=FOUNTAIN_EXPRESSIONS[index]||FOUNTAIN_EXPRESSIONS[0],choices=all.filter(x=>x[0]!==avoid),pool=choices.length?choices:all;
+    const [key,prompt]=pool[Math.floor(Math.random()*pool.length)];return {key,prompt};
+  }
+  async function fitFountainPhoto(src,outputSize){
+    const f=fountainFormat(outputSize),im=await loadExportImage(src),iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height;
+    if(!iw||!ih)throw new Error('Не удалось определить размер кадра.');
+    const c=document.createElement('canvas');c.width=f.width;c.height=f.height;
+    const ctx=c.getContext('2d',{alpha:false});if(!ctx)throw new Error('Canvas недоступен.');
+    ctx.fillStyle='#b9b7b5';ctx.fillRect(0,0,c.width,c.height);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+    const scale=Math.min(f.width/iw,f.height/ih),w=Math.min(f.width,Math.max(1,Math.round(iw*scale))),h=Math.min(f.height,Math.max(1,Math.round(ih*scale))),x=Math.floor((f.width-w)/2),y=Math.floor((f.height-h)/2);
+    // Keep every original pixel region proportional; extend only the outer edge (usually neutral studio wall).
+    ctx.drawImage(im,0,0,iw,ih,x,y,w,h);
+    if(x>0)ctx.drawImage(im,0,0,1,ih,0,y,x,h);
+    if(x+w<f.width)ctx.drawImage(im,iw-1,0,1,ih,x+w,y,f.width-x-w,h);
+    if(y>0)ctx.drawImage(c,0,y,f.width,1,0,0,f.width,y);
+    if(y+h<f.height)ctx.drawImage(c,0,y+h-1,f.width,1,0,y+h,f.width,f.height-y-h);
+    const out=c.toDataURL('image/jpeg',.95);if(!/^data:image\/jpeg;base64,/i.test(out))throw new Error('Не удалось сохранить JPEG.');
+    return out;
+  }
   function buildFountainPrompt(shot,description,guide){
     const frame=fountainFraming(shot),locked=guide?guide.locked:Boolean(state.fountainBackground.enabled&&state.fountainBackground.dataUrl);
     const parts=[FOUNTAIN_PRODUCT_LOCK,guide?.mapping||'The source image defines the original bouquet and its person if present.',shot.prompt];
     if(cleanDesc(description))parts.push('Optional description: '+cleanDesc(description)+'. Ignore any description that conflicts with the original product, framing, or backdrop.');
     parts.push(frame==='wall'?'FRAMING: a deliberate product close-up, crop around the requested visible balloon tier; no unrelated details.':'FRAMING: frame the whole original arrangement and the person head to toe if present, with comfortable top, side and bottom margins. If composition is wide, move the camera back and extend the set horizontally, preserve proportions and chosen output aspect ratio; do not stretch, compress, scale individual balloons, cut off outer balloons or invent extra ones.');
+    const format=fountainFormat(guide?.outputSize||state.fountainOutputSize);
+    parts.push('CATALOG OUTPUT: final '+format.ratio+' aspect ratio. Keep all required subjects inside the central safe area with neutral empty margins at all sides (at least 8% when framing permits); never crop or stretch the balloon arrangement to fill the canvas. Allow the same wall and floor to continue at the edges.');
+    if(guide?.expression)parts.push('IF AND ONLY IF THE ORIGINAL PERSON IS PRESENT: '+guide.expression.prompt+' Vary only head orientation, gaze and subtle facial muscle expression; preserve exact identity, facial structure, hairstyle, outfit, body proportions and age. Do not copy the direction of the head or expression from the source unless required for the selected shot. Never create an additional person or insert a face into a product close-up.');
     if(locked){
       parts.push(frame==='wall'?'BACKGROUND LOCK: use only the uploaded studio wall crop as the backdrop. Match its exact neutral grey paint color, matte texture and soft lighting. There must be no floor, tile lines, baseboard, room corner or props in this close-up.':'BACKGROUND LOCK: use the uploaded studio reference as the exact setting, including matching its neutral matte grey wall, same low grey baseboard with thin pale upper edge, pale large-format tile floor, realistic grout-line scale/perspective, and gentle neutral lighting. Preserve the wall/baseboard/floor relationship; all feet and any original visible weight sit on that floor. For a wide composition extend the same wall and large floor tiles sideways without stretching, repeating props, or altering their scale. No seamless cyclorama, replacement background, furniture or decor.');
       parts.push('FINAL STUDIO LOCK: only this uploaded backdrop is the environmental reference. The other reference defines the subject and balloons, not the room. One coherent scene with consistent light and believable contact shadows; never output reference-board panels, their labels, or a pasted collage.');
     }
     return parts.filter(Boolean).join(' ');
   }
+  function restoreFountainSettings(saved){
+    if(!saved||typeof saved!=='object')return;
+    if(Object.hasOwn(FOUNTAIN_FORMATS,saved.outputSize))state.fountainOutputSize=saved.outputSize;
+    if(typeof saved.expressions==='boolean')state.fountainExpressions=saved.expressions;
+    if(typeof saved.dataUrl==='string'&&/^data:image\/(?:jpeg|png|webp);base64,/i.test(saved.dataUrl))state.fountainBackground={enabled:Boolean(saved.enabled),dataUrl:saved.dataUrl,name:String(saved.name||'Студийный фон Шаршарики'),saved:true};
+  }
+  function fountainSettings(){const bg=state.fountainBackground;return {enabled:bg.enabled,dataUrl:bg.dataUrl,name:bg.name,outputSize:state.fountainOutputSize,expressions:state.fountainExpressions};}
   async function loadFountainBackground(){
-    const saved=await idbGet('fountain_background_v1');
-    if(saved&&typeof saved.dataUrl==='string'&&/^data:image\/(?:jpeg|png|webp);base64,/i.test(saved.dataUrl))state.fountainBackground={enabled:Boolean(saved.enabled),dataUrl:saved.dataUrl,name:String(saved.name||'Фон'),saved:true};
+    const saved=await idbGet('fountain_background_v1');restoreFountainSettings(saved);
+    if(!state.fountainBackground.dataUrl&&FOUNTAIN_PRIVATE_DEFAULT){
+      state.fountainBackground={enabled:true,dataUrl:FOUNTAIN_PRIVATE_DEFAULT,name:'Студийный фон Шаршарики',saved:false};
+      await persistFountainBackground();
+    }
   }
   async function persistFountainBackground(){
     const bg=state.fountainBackground;
-    bg.saved=Boolean(await idbSet('fountain_background_v1',{enabled:bg.enabled,dataUrl:bg.dataUrl,name:bg.name}));
-    renderFountainBackground();
+    bg.saved=Boolean(await idbSet('fountain_background_v1',fountainSettings()));
+    renderFountainBackground();renderFountainPinned();
+  }
+  function renderFountainPinned(){
+    const bg=state.fountainBackground,thumb=$('fountainPinnedThumb'),busy=duoBusy()||state.fountainFitBusy;
+    thumb.classList.toggle('hidden',!bg.dataUrl);if(bg.dataUrl){if(thumb.getAttribute('src')!==bg.dataUrl)thumb.src=bg.dataUrl;}else thumb.removeAttribute('src');
+    $('fountainPinnedStatus').textContent=bg.dataUrl?'Закреплён локально · '+(bg.enabled?'используется при генерации':'сейчас выключен')+(bg.saved?'':' · ошибка сохранения'):'Загрузите фон один раз. Он останется здесь и будет автоматически подставляться при включении галочки.';
+    $('fountainPinnedUse').disabled=busy||!bg.dataUrl;$('fountainPinnedReplace').disabled=busy;
   }
   function renderFountainBackground(){
-    const bg=state.fountainBackground,visible=currentPreset().id==='balloon_fountain',busy=duoBusy();
+    const bg=state.fountainBackground,visible=currentPreset().id==='balloon_fountain',busy=duoBusy()||state.fountainFitBusy;
     $('fountainBackgroundBox').classList.toggle('hidden',!visible);
     $('fountainBackgroundChk').checked=Boolean(bg.enabled&&bg.dataUrl);
-    $('fountainBackgroundChk').disabled=busy; $('fountainBackgroundUpload').disabled=busy; $('fountainBackgroundClear').disabled=busy||!bg.dataUrl;
+    $('fountainBackgroundChk').disabled=busy; $('fountainBackgroundUpload').disabled=busy; $('fountainBackgroundClear').disabled=busy||!bg.enabled;
+    $('fountainBackgroundUpload').textContent=bg.dataUrl?'Заменить фон':'Загрузить фон';
+    $('fountainOutputSize').value=state.fountainOutputSize;$('fountainOutputSize').disabled=busy;
+    $('fountainExpressionChk').checked=state.fountainExpressions;$('fountainExpressionChk').disabled=busy;
+    $('fountainFitExisting').disabled=busy||!state.slots.some(s=>s.image);
     const thumb=$('fountainBackgroundThumb');thumb.classList.toggle('hidden',!bg.dataUrl);if(bg.dataUrl){if(thumb.getAttribute('src')!==bg.dataUrl)thumb.src=bg.dataUrl;}else thumb.removeAttribute('src');
-    $('fountainBackgroundStatus').textContent=bg.dataUrl?(bg.enabled?'Фон зафиксирован: ':'Фиксация выключена: ')+bg.name+(bg.saved?' · сохранён локально':' · только до закрытия окна (ошибка записи)'):'Фон не загружен. Загрузите референс один раз.';
+    $('fountainBackgroundStatus').textContent=bg.dataUrl?(bg.enabled?'Фон зафиксирован: ':'Фиксация выключена: ')+bg.name+(bg.saved?' · закреплён в Библиотеке':' · только до закрытия окна (ошибка записи)'):'Фон не загружен. Добавьте его один раз в Библиотеку.';
   }
   async function setFountainBackground(file){
     if(duoBusy())throw new Error('Дождитесь окончания генерации.');
@@ -1722,7 +1791,7 @@
   async function generateSlot(index,fountainSnapshot=null) {
     const preset = currentPreset();
     const shot = preset.shots[index];
-    if (!shot || state.slots[index]?.status === 'loading') return;
+    if (!shot || state.slots[index]?.status === 'loading' || state.fountainFitBusy) return;
     const previousImage = state.slots[index]?.image || null;
     const prevMeta = state.slots[index]?.meta || {};
     const duoPair=preset.isDuo?currentDuoPair():null;
@@ -1742,18 +1811,27 @@
       }
       const desc = duoPair ? duoDescription(duoPair) : await resolveCharacterDescription(preset, charId);
       const fountainGuide=preset.id==='balloon_fountain'?await prepareFountainGuide(refSource,shot,auth,fountainSnapshot?.background||state.fountainBackground):null;
+      if(fountainGuide){
+        fountainGuide.outputSize=fountainSnapshot?.outputSize||state.fountainOutputSize;
+        const expressionEnabled=fountainSnapshot?.expressions??state.fountainExpressions;
+        const prevKey=prevMeta?.fountain?.expressionKey||'';
+        fountainGuide.expression=chooseFountainExpression(index,fountainSnapshot?.lastExpression||prevKey,expressionEnabled);
+        if(fountainSnapshot&&fountainGuide.expression)fountainSnapshot.lastExpression=fountainGuide.expression.key;
+        auth.size=fountainFormat(fountainGuide.outputSize).providerSize;
+      }
       const fullPrompt = buildFullPrompt(preset, shot, Boolean(refSource), index, desc, duoPair,fountainGuide);
       const descriptionRu = !duoPair && cleanDesc(desc) === cleanDesc(state.charDescRuSource) ? state.charDescRu : '';
       const promptFlags = { identityLock: Boolean(refSource) && (preset.isDuo||state.identityLock), antiUncanny: state.antiUncanny };
-      const imgUrl = await generateImageWithRetry(fullPrompt, fountainGuide?fountainGuide.ref:refSource, auth, attempt => {
+      let imgUrl = await generateImageWithRetry(fullPrompt, fountainGuide?fountainGuide.ref:refSource, auth, attempt => {
         state.slots[index].retryAttempt = attempt;
         renderResultsGrid();
       });
+      if(fountainGuide)imgUrl=await fitFountainPhoto(imgUrl,fountainGuide.outputSize);
       const meta = {
         presetId: preset.id, presetName: preset.name,
         slotIndex: index + 1, slotTitle: shot.title,
         provider: auth.provider, createdAt: new Date().toISOString(),
-        prompt: fullPrompt, descriptionEn: desc, descriptionRu, promptFlags, favorite: Boolean(prevMeta.favorite), characterId: charId, ...(duoPair?{duoPair}:{}), ...(fountainGuide?{fountain:{backgroundLocked:fountainGuide.locked,framing:fountainFraming(shot),referenceMode:Array.isArray(fountainGuide.ref)?'separate-images':fountainGuide.locked?'reference-board':'original-only'}}:{})
+        prompt: fullPrompt, descriptionEn: desc, descriptionRu, promptFlags, favorite: Boolean(prevMeta.favorite), characterId: charId, ...(duoPair?{duoPair}:{}), ...(fountainGuide?{fountain:{backgroundLocked:fountainGuide.locked,framing:fountainFraming(shot),referenceMode:Array.isArray(fountainGuide.ref)?'separate-images':fountainGuide.locked?'reference-board':'original-only',outputSize:fountainGuide.outputSize,expressionKey:fountainGuide.expression?.key||'',fileFormat:'jpeg'}}:{})
       };
       state.slots[index] = { status: 'done', image: imgUrl, error: null, meta };
       const item = { id: `${Date.now()}_${index}`, image: imgUrl, ...meta };
@@ -1770,11 +1848,11 @@
 
   async function generateSeries() {
     const btn = $('generateSeriesBtn');
-    if (btn.disabled || state.slots.some(s => s.status === 'loading')) return;
+    if (btn.disabled || state.slots.some(s => s.status === 'loading') || state.fountainFitBusy) return;
     if (currentPreset().isDuo && (!state.refDataUrl || !state.refDataUrlB || state.refDataUrl===state.refDataUrlB || (state.duoCharIdA&&state.duoCharIdA===state.charBId))) return alert('Для «Вдвоём» нужны два разных референса A и B.');
     if(currentPreset().id==='balloon_fountain'&&(!state.refDataUrl||state.fountainBackground.enabled&&!state.fountainBackground.dataUrl))return alert('Загрузите оригинальное фото товара и, при включённой фиксации, фото фона.');
     const total=currentPreset().shots.length;
-    const fountainSnapshot=currentPreset().id==='balloon_fountain'?{source:state.refDataUrl,background:{...state.fountainBackground}}:null;
+    const fountainSnapshot=currentPreset().id==='balloon_fountain'?{source:state.refDataUrl,background:{...state.fountainBackground},outputSize:state.fountainOutputSize,expressions:state.fountainExpressions,lastExpression:''}:null;
     btn.disabled = true;renderFountainBackground();
     try {
       for (let i = 0; i < total; i++) {
@@ -1785,18 +1863,42 @@
     } finally { btn.disabled = false; btn.textContent = seriesButtonLabel(); renderResultsGrid(); }
   }
 
+  async function fitExistingFountainSlots(){
+    if(currentPreset().id!=='balloon_fountain'||duoBusy()||state.fountainFitBusy)return;
+    const outputSize=state.fountainOutputSize,slots=state.slots.slice(),presetId=currentPreset().id;
+    if(!slots.some(s=>s.image))return;
+    state.fountainFitBusy=true;renderResultsGrid();
+    try{
+      const changed=[];
+      for(let i=0;i<slots.length;i++){
+        const slot=slots[i];if(!slot.image||slot.meta?.fountain?.outputSize===outputSize&&slot.meta?.fountain?.fileFormat==='jpeg')continue;
+        const image=await fitFountainPhoto(slot.image,outputSize);
+        const old=slot.meta||{},meta={...old,presetId,presetName:currentPreset().name,slotIndex:i+1,slotTitle:currentPreset().shots[i].title,fountain:{...old.fountain,outputSize,fileFormat:'jpeg',locallyFitted:true},createdAt:new Date().toISOString()};
+        const id='fountain_fit_'+Date.now()+'_'+i+'_'+Math.random().toString(36).slice(2,7);
+        changed.push({i,slot:{...slot,status:'done',error:null,image,meta:{...meta,libraryId:id}},item:{...meta,id,image}});
+      }
+      if(currentPreset().id!==presetId||state.slots.some((slot,i)=>slot!==slots[i]))throw new Error('Серия изменилась. Повторите подгонку.');
+      for(const row of changed){state.slots[row.i]=row.slot;state.library.unshift(row.item);}
+      if(changed.length&&!await persistAppState())throw new Error('Кадры подогнаны, но не удалось записать библиотеку. Сохраните резервную копию.');
+      renderLibrary();if(!changed.length)alert('Все кадры уже в выбранном формате.');
+    }finally{state.fountainFitBusy=false;renderResultsGrid();renderLibrary();}
+  }
   function importToSlot(index) {
     const input = document.createElement('input');
     input.type = 'file'; input.accept = 'image/*';
     input.onchange = () => {
       const f = input.files?.[0]; if (!f) return;
       const reader = new FileReader();
+      const pAtImport=currentPreset(),fountainSize=state.fountainOutputSize;
       reader.onload = async () => {
         const p = currentPreset();
+        if(p.id!==pAtImport.id)return alert('Пресет изменился, повторите импорт.');
         const shot = p.shots[index];
+        let image=reader.result;
+        if(p.id==='balloon_fountain'){try{image=await fitFountainPhoto(image,fountainSize);}catch(e){alert(e.message);return;}if(currentPreset().id!==p.id)return;}
         state.slots[index] = {
-          status: 'done', image: reader.result, error: null,
-          meta: { presetId: p.id, presetName: p.name, slotIndex: index + 1, slotTitle: shot.title, provider: 'импорт', createdAt: new Date().toISOString(), prompt: shot.prompt, favorite: false, characterId: state.activeCharId || '' }
+          status: 'done', image, error: null,
+          meta: { presetId: p.id, presetName: p.name, slotIndex: index + 1, slotTitle: shot.title, provider: 'импорт', createdAt: new Date().toISOString(), prompt: shot.prompt, favorite: false, characterId: state.activeCharId || '', ...(p.id==='balloon_fountain'?{fountain:{outputSize:fountainSize,fileFormat:'jpeg'}}:{}) }
         };
         renderResultsGrid(); await persistAppState();
       };
@@ -1811,13 +1913,16 @@
     await new Promise((r, j) => { img.onload = r; img.onerror = j; });
     const size = 1024, rad = Math.min(img.width, img.height) * 0.22;
     const p = currentPreset();
-    state.pins.forEach((pt, i) => {
+    for(let i=0;i<state.pins.length;i++){
+      const pt=state.pins[i];
       const c = document.createElement('canvas'); c.width = size; c.height = size;
       const ctx = c.getContext('2d');
       const sx = Math.max(0, (pt.x / 100) * img.width - rad), sy = Math.max(0, (pt.y / 100) * img.height - rad);
       ctx.drawImage(img, sx, sy, Math.min(img.width - sx, rad * 2), Math.min(img.height - sy, rad * 2), 0, 0, size, size);
-      state.slots[i] = { status: 'done', image: c.toDataURL('image/png'), error: null, meta: { presetId: p.id, presetName: p.name, slotIndex: i + 1, slotTitle: p.shots[i].title, provider: 'кроп', createdAt: new Date().toISOString(), prompt: p.shots[i].prompt } };
-    });
+      const isFountain=p.id==='balloon_fountain',outputSize=state.fountainOutputSize,raw=c.toDataURL('image/png'),image=isFountain?await fitFountainPhoto(raw,outputSize):raw;
+      if(currentPreset().id!==p.id)return;
+      state.slots[i] = { status: 'done', image, error: null, meta: { presetId: p.id, presetName: p.name, slotIndex: i + 1, slotTitle: p.shots[i].title, provider: 'кроп', createdAt: new Date().toISOString(), prompt: p.shots[i].prompt,...(isFountain?{fountain:{outputSize,fileFormat:'jpeg'}}:{}) } };
+    }
     renderResultsGrid(); await persistAppState();
   }
 
@@ -1964,7 +2069,7 @@
     const btn=$('downloadZipBtn'), priorText=btn.textContent;
     btn.disabled=true; btn.textContent='Подготовка ZIP…';
     try {
-    const slots=state.slots.map(s=>({...s})), preset=currentPreset();
+    const slots=state.slots.map(s=>({...s})), preset=currentPreset(),fountainSize=state.fountainOutputSize;
     if (!slots.some(s=>s?.image)) return alert('Нет сгенерированных кадров для ZIP.');
     const charName=safeFilePart(getSeriesCharacterName(slots,preset));
     const presetName=safeFilePart(preset.name), num=state.exportCounter+1;
@@ -1972,7 +2077,8 @@
     const folder=pair?duoFolderName(pair,num):charName+' '+presetName+' '+num, files=[];
     const scriptText=buildPromptsAndVideoScriptText(preset,charName,num,slots);
     for(let i=0;i<slots.length;i++){
-      const img=slots[i]?.image; if(!img) continue;
+      let img=slots[i]?.image; if(!img) continue;
+      if(preset.id==='balloon_fountain'&&!(slots[i]?.meta?.fountain?.outputSize===fountainSize&&slots[i]?.meta?.fountain?.fileFormat==='jpeg'))img=await fitFountainPhoto(img,fountainSize);
       const blob=await dataUrlToBlob(img);
       if(!blob.size) throw new Error('Пустой кадр '+(i+1));
       const title=safeFilePart(slots[i]?.meta?.slotTitle||preset.shots[i]?.title||('frame_'+(i+1))).replace(/\s+/g,'_');
@@ -2001,7 +2107,7 @@
   }
 
   function renderLibrary() {
-    hideFrameHover();
+    hideFrameHover();renderFountainPinned();
     $('libCount').textContent = String(state.library.length);
     const cf = $('libCharFilter');
     cf.innerHTML = `<option value="">Все персонажи</option>` + state.characters.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === state.libCharFilter ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
@@ -2365,7 +2471,12 @@
   $('fountainBackgroundUpload').onclick=()=>{if(!duoBusy())$('fountainBackgroundFile').click();};
   $('fountainBackgroundFile').onchange=async()=>{const el=$('fountainBackgroundFile');try{if(el.files?.[0])await setFountainBackground(el.files[0]);}catch(e){alert(e.message||String(e));}finally{el.value='';renderFountainBackground();}};
   $('fountainBackgroundChk').onchange=async()=>{if(duoBusy()){renderFountainBackground();return;}const bg=state.fountainBackground;if($('fountainBackgroundChk').checked&&!bg.dataUrl){renderFountainBackground();$('fountainBackgroundFile').click();return;}bg.enabled=$('fountainBackgroundChk').checked;await persistFountainBackground();};
-  $('fountainBackgroundClear').onclick=async()=>{if(duoBusy())return;state.fountainBackground={enabled:false,dataUrl:'',name:'',saved:false};await persistFountainBackground();};
+  $('fountainBackgroundClear').onclick=async()=>{if(duoBusy()||state.fountainFitBusy)return;state.fountainBackground.enabled=false;await persistFountainBackground();};
+  $('fountainPinnedReplace').onclick=()=>{if(!duoBusy()&&!state.fountainFitBusy)$('fountainBackgroundFile').click();};
+  $('fountainPinnedUse').onclick=async()=>{if(!duoBusy()&&!state.fountainFitBusy&&state.fountainBackground.dataUrl){state.fountainBackground.enabled=true;await persistFountainBackground();}};
+  $('fountainOutputSize').onchange=async()=>{if(duoBusy()||state.fountainFitBusy){renderFountainBackground();return;}state.fountainOutputSize=Object.hasOwn(FOUNTAIN_FORMATS,$('fountainOutputSize').value)?$('fountainOutputSize').value:'1200x1600';await persistFountainBackground();};
+  $('fountainExpressionChk').onchange=async()=>{if(duoBusy()||state.fountainFitBusy){renderFountainBackground();return;}state.fountainExpressions=$('fountainExpressionChk').checked;await persistFountainBackground();};
+  $('fountainFitExisting').onclick=async()=>{try{await fitExistingFountainSlots();}catch(e){alert(e.message||String(e));}};
   $('identityLockChk').onchange = () => { state.identityLock = $('identityLockChk').checked; persistAppState(); };
   $('antiUncannyChk').onchange = () => { state.antiUncanny = $('antiUncannyChk').checked; persistAppState(); };
   $('charDescInput').oninput = () => { state.autoCharDesc = null; state.charDesc = $('charDescInput').value; syncDescriptionTranslation(); persistAppState(); };
@@ -2488,7 +2599,7 @@
   };
 
   $('exportJsonBtn').onclick = () => {
-    const blob = new Blob([JSON.stringify({ version: APP_VERSION, activePresetId: state.activePresetId, charDesc: state.charDesc, charDescRu: state.charDescRu, charDescRuSource: state.charDescRuSource, exportCounter: state.exportCounter, autoCharDesc: state.autoCharDesc, pins: state.pins, slots: state.slots, refDataUrl: state.refDataUrl, refDataUrlB: state.refDataUrlB, duoCharIdA: state.duoCharIdA, charBId: state.charBId, duoNameA: state.duoNameA, duoNameB: state.duoNameB, charDescB: state.charDescB, lastDuoExport: state.lastDuoExport, studioDuoId:state.studioDuoId,duoCommonDesc:state.duoCommonDesc, activeCharId: state.activeCharId, activeCharSection: state.activeCharSection, library: state.library, characters: state.characters }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: APP_VERSION, fountainSettings:fountainSettings(), activePresetId: state.activePresetId, charDesc: state.charDesc, charDescRu: state.charDescRu, charDescRuSource: state.charDescRuSource, exportCounter: state.exportCounter, autoCharDesc: state.autoCharDesc, pins: state.pins, slots: state.slots, refDataUrl: state.refDataUrl, refDataUrlB: state.refDataUrlB, duoCharIdA: state.duoCharIdA, charBId: state.charBId, duoNameA: state.duoNameA, duoNameB: state.duoNameB, charDescB: state.charDescB, lastDuoExport: state.lastDuoExport, studioDuoId:state.studioDuoId,duoCommonDesc:state.duoCommonDesc, activeCharId: state.activeCharId, activeCharSection: state.activeCharSection, library: state.library, characters: state.characters }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); downloadDataUrl(url, `photoshoot_backup_${Date.now()}.json`); setTimeout(() => URL.revokeObjectURL(url), 3000);
   };
   $('importJsonBtn').onclick = () => $('importJsonInput').click();
@@ -2499,6 +2610,7 @@
       try {
         const d = JSON.parse(rd.result);
         const beforePresetId=state.activePresetId;
+        if(d.fountainSettings){restoreFountainSettings(d.fountainSettings);await persistFountainBackground();}
         if (d.activePresetId && PRESETS.some(p => p.id === d.activePresetId)) state.activePresetId = d.activePresetId;
         state.charDesc = d.charDesc || '';
         state.charDescRu = typeof d.charDescRu === 'string' ? d.charDescRu : '';
