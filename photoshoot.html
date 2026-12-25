@@ -221,7 +221,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.25-21</span>
+        <span class="badge" id="versionBadge">v2026.12.25-22</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -461,6 +461,7 @@
       <h3>Гардеробная · Персонаж</h3>
       <div class="wd-mode"><button id="wdModeSolo" class="chip active" type="button">Соло</button><button id="wdModeDuo" class="chip" type="button">Дуэт</button></div>
       <select id="wdDuoSelect" class="hidden" aria-label="Готовый дуэт"><option value="">Готовый дуэт…</option></select>
+      <select id="wdDuoScene" class="hidden" aria-label="Сценарий дуэта"><option value="classic">Обычная примерка</option><option value="afterclub_home_chaos">После клуба: хаос дома</option></select>
       <div id="wdDuoBox" class="wd-duo-grid hidden">
         <div class="wd-duo-person active-target" id="wdBoxA">
           <button id="wdTargetA" type="button" class="chip active">A · слева</button>
@@ -534,7 +535,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.25-21';
+  const APP_VERSION = 'v2026.12.25-22';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
@@ -547,6 +548,7 @@
   const DUO_IDENTITY_LOCK =
     'DUO IDENTITY LOCK: The uploaded reference image is a side-by-side diptych. LEFT half = Subject A. RIGHT half = Subject B. Keep both people strictly separate with their exact faces, hair, body proportions, and outfits. NEVER swap, blend, or merge faces between Subject A and Subject B.';
   const DUO_SCENE_LOCK = 'Generate exactly two distinct people together in ONE continuous scene, not a diptych, split screen, collage or two separate portraits. Match each person independently to their own half: face geometry, skin tone, apparent age, hairstyle, body proportions, relative height where visible, clothing and identity markers. Never duplicate a subject or apply one person’s description to the other. Output placement and pose follow the requested shot.';
+  const AFTERCLUB_HOME_LOCK = 'AFTERCLUB HOME: every frame is indoors in the same private apartment immediately after returning from the nightclub at night, before sleep. The club, outdoor streets and daytime must never be shown. Keep both core identities, facial anatomy, hair color and body proportions; permit temporary messy damp hair, makeup smudges, sweat, and expressive laughter as explicitly directed. Natural practical room light and smartphone flash belong to this scene, not the reference lighting. Exactly two people, anatomically distinct; mirror images are physically accurate reflections of the same two, never extra people. Follow the intended crop and location of each shot.';
   const ANTI_DUPLICATE_PROMPT =
     'ANTI-DUPLICATE DIVERSITY: Create a genuinely distinct shot from the reference frame. Change camera distance, body pose, head angle, and facial expression so this frame is NOT a copy or crop of the input photo. Do NOT force screaming mouths or eyeglasses unless explicitly requested in the shot prompt.';
   const ANTI_UNCANNY_PROMPT =
@@ -690,6 +692,44 @@
 }
     ]
 },
+    {
+      "id": "afterclub_home_chaos",
+      "name": "После клуба: хаос дома",
+      "description": "Полный хаос в квартире сразу после клуба, до сна: прихожая, ванная, кухня, разгромленный диван и финал в упор",
+      "isDuo": true,
+      "shots": [
+        {
+          "title": "01. Ввалились в прихожую",
+          "ru": "Только переступили порог: обувь вразброс, куртки на полу, смеются и обнимаются",
+          "prompt": "Raw direct-flash candid shot in a cluttered apartment entryway at 4 AM. Two distinct women just stumbled inside after a nightclub, jackets half off and dropped on the floor, heels kicked off, clinging to each other laughing hysterically. Sweaty glistening skin, smudged mascara, messy clumped damp hair strands, creased party outfits, strict Subject A (left) and Subject B (right) separation, authentic 35mm grain."
+        },
+        {
+          "title": "02. Разгром на кухне",
+          "ru": "Коробка пиццы, вода, разбросанные сумки, одна ест прямо над столом, вторая смеётся",
+          "prompt": "Chaotic candid kitchen scene at night under harsh overhead light. Open takeout food boxes, water bottles, handbags and phones scattered across the counter. Both distinct women barefoot in messy clubwear, one eating right over the table while the other laughs leaning on the fridge. Flushed sweaty faces, smudged eyeliner, tangled damp hair, zero plastic CGI, no face blending."
+        },
+        {
+          "title": "03. Ванная и зеркало",
+          "ru": "В тесной ванной у раковины, потёкшая тушь, вода на плитке, дурачатся в отражении",
+          "prompt": "Cramped bathroom mirror candid shot under bright vanity bulbs, wet sink counter with makeup wipes and lipsticks scattered everywhere. Two distinct women huddled together checking heavy smudged mascara streaks and clumped hair strands, making playful messy faces into the mirror. High anti-uncanny skin realism, pores, redness, strict identity separation."
+        },
+        {
+          "title": "04. Полный разнос на диване",
+          "ru": "Развалились на диване среди пледов, подушек и одежды, ноги кверху, дикий хохот",
+          "prompt": "Wide candid living room shot in total apartment chaos: clothes, shoes, purses, and throw pillows scattered across the floor and sofa. Both distinct women sprawled barefoot on the couch laughing uncontrollably with drinks or snacks, tousled party outfits, raw direct camera flash casting crisp shadows, unretouched 35mm film aesthetic."
+        },
+        {
+          "title": "05. В коридоре / на полу в угаре",
+          "ru": "Сидят прямо на полу у стены в полумраке, дурачатся на телефон",
+          "prompt": "Low-angle candid smartphone flash shot inside a messy apartment hallway at night. Both distinct women sitting directly on the floor leaning against the wall surrounded by dropped jackets and heels, goofing around for the camera with messy clumped hair, sweaty skin sheen, and smudged makeup. Natural body proportions, zero face or outfit swapping."
+        },
+        {
+          "title": "06. Финал в упор (пик хаоса)",
+          "ru": "Максимально крупно только оба лица: пот, потёкшая тушь, слипшиеся пряди, довольные улыбки",
+          "prompt": "Extreme tight close-up direct-flash portrait filling the frame with ONLY both faces pressed cheek-to-cheek inside a dimly lit messy apartment before crashing. Heavy glistening sweat droplets, noticeable smudged mascara streaks under eyes, damp clumped hair strands stuck to temples and cheeks, tipsy glazed eyes, genuine ecstatic grins. Maximum anti-uncanny realism: deep skin pores, fine lines, uneven redness, zero plastic smoothing, zero face blending."
+        }
+      ]
+    },
     { id: 'emotions_pm', name: 'Эмоции +/−', description: 'Контрастная палитра состояний лица', shots: [
       { title: '01. Спокойствие', ru: "Спокойное ровное выражение", prompt: 'Calm serene expression, soft diffused lighting, subtle facial micro-tension.' },
       { title: '02. Удивление', ru: "Живое удивление", prompt: 'Genuine surprised expression, crisp focus on eyes.' },
@@ -1535,6 +1575,7 @@
     if(preset.id==='balloon_fountain')return buildFountainPrompt(shot,description,fountainGuide);
     if (preset.isDuo) {
       parts.push(DUO_IDENTITY_LOCK, DUO_SCENE_LOCK);
+      if(preset.id==='afterclub_home_chaos')parts.push(AFTERCLUB_HOME_LOCK);
       parts.push('Vary pose, angle and expressions according to the shot while maintaining the two independent identities. Do not copy the side-by-side guide composition unless requested.');
     } else if (!preset.isProduct && hasRef && state.identityLock) parts.push(IDENTITY_LOCK_PROMPT);
     if (!preset.isProduct && !preset.isDuo) {
@@ -2040,7 +2081,10 @@
     const ruLock=preset.isDuo?'Два отдельных персонажа: A ('+pair.nameA+') и B ('+pair.nameB+'). Внешность, пропорции, одежда каждого неизменны, без смешивания или подмены лиц.':preset.isProduct?'Сохранить форму, цвет, комплектацию и детали предмета.':multiple?'Сохранить внешность каждого персонажа по его собственному кадру и референсу.':'Жёсткое удержание внешности, пропорций и одежды '+charName+(descRu?' ('+descRu+')':'')+'.';
     lines.push('','============================================================','2. VERTICAL VIDEO SCRIPT — 10s, 9:16 (EN + RU)','============================================================',
       'EN: 9:16, 10 seconds. '+enLock+' Real 35mm camera motion, natural textures, no morphing or plastic CGI.'+(pair?' DUO SHARED ANCHORS (EN): '+getDuoSharedAnchors(pair)+'.':''),
-      ...(preset.isDuo&&preset.shots.length===9?[
+      ...(preset.id==='afterclub_home_chaos'?[
+      '- 0.0–3.3s (Shots 01–02): Stumble through the apartment entryway, then laugh over late-night takeout in the kitchen.',
+      '- 3.3–6.8s (Shots 03–04): Messy makeup in the bathroom mirror; cut to both laughing on the living-room couch.',
+      '- 6.8–10.0s (Shots 05–06): Smartphone flash in the hallway; finish on both faces pressed cheek-to-cheek. Stay indoors, before sleep.']:preset.isDuo&&preset.shots.length===9?[
       '- 0.0–3.3s (Shots 01–03): Both distinct people stand together and shift to dynamic angles, preserving each identity.',
       '- 3.3–6.8s (Shots 04–06): Over-the-shoulder perspective, tight hugs and extreme after-party double-face close-up.',
       '- 6.8–10.0s (Shots 07–09): Playful cheek-to-cheek close-up and full-body after-party smartphone angle, finishing with a happy candid after-party close-up.']:[
@@ -2048,7 +2092,10 @@
       '- 3.3–6.8s (Shots 03–04): Change angle and show natural movement or detail.',
       '- 6.8–10.0s (Shots 05–06): Atmospheric finish with coherent scale, texture and light.']),
       '', 'RU: 9:16, 10 секунд. '+ruLock+' Живая операторская съёмка, натуральная фактура, без морфинга.',
-      ...(preset.isDuo&&preset.shots.length===9?[
+      ...(preset.id==='afterclub_home_chaos'?[
+      '- 0.0–3.3 сек (кадры 01–02): ввалились в прихожую, смеются над коробкой пиццы на кухне.',
+      '- 3.3–6.8 сек (кадры 03–04): дурачатся у зеркала в ванной, затем хохочут на диване.',
+      '- 6.8–10.0 сек (кадры 05–06): вспышка телефона в коридоре; финал — оба лица щека к щеке. Только квартира, до сна.']:preset.isDuo&&preset.shots.length===9?[
       '- 0.0–3.3 сек (кадры 01–03): двое рядом, динамичные ракурсы с сохранением внешности каждого.',
       '- 3.3–6.8 сек (кадры 04–06): через плечо, плотные объятия, портрет в упор после тусовки.',
       '- 6.8–10.0 сек (кадры 07–09): дурачатся крупно щека к щеке и в полный рост после гулянки, финал — довольные после тусовки.']:[
@@ -2572,7 +2619,7 @@
     if(ch.kind==='duo'){
       const m=ch.duoMeta;if(!m?.refA||!m?.refB||m.refA===m.refB)throw new Error('В карточке дуэта не хватает двух разных референсов. Откройте редактор.');
       const alreadyLoaded=currentPreset().isDuo&&state.studioDuoId===ch.id&&state.refDataUrl===m.refA&&state.refDataUrlB===m.refB;
-      if(!alreadyLoaded){preserveStudioFrames();state.activePresetId='duo';state.slots=normalizePresetSlots(null,currentPreset());}
+      if(!alreadyLoaded){preserveStudioFrames();if(!currentPreset().isDuo)state.activePresetId='duo';state.slots=normalizePresetSlots(null,currentPreset());}
       state.studioDuoId=ch.id;state.activeCharId=ch.id;state.duoCharIdA=m.charAId||'';state.charBId=m.charBId||'';
       state.refDataUrl=m.refA;state.refDataUrlB=m.refB;state.duoNameA=m.nameA||'Персонаж A';state.duoNameB=m.nameB||'Персонаж B';
       state.charDesc=m.descA||'';state.charDescB=m.descB||'';state.duoCommonDesc=getDuoSharedAnchors(m);
@@ -2661,8 +2708,44 @@
     {title:WD_SHOTS[4].title,ru:'Совместная проходка в движении',prompt:'Candid full-body fashion photograph of both people walking together, natural mid-stride variations, distinct silhouettes and footwear, no occlusion of either outfit.'},
     {title:'06. Крупный план (лица)',ru:'Оба по грудь и плечи, разный наклон головы',prompt:'Tight chest-up editorial portrait of both faces and shoulders in the same scene, A left and B right. Distinct head tilts, different natural expressions and independent shoulder angles. Clearly show facial features, hair, skin texture, visible upper garments and accessories. Do not widen to full body or show shoes; no duplicate of frame 01.'}
   ];
+  const WD_AFTERCLUB_SHOTS=[
+    {
+      "title": "01. Ввалились в прихожую",
+      "ru": "Ввалились в прихожую и обнимаются, каждый в своём комплекте A/B",
+      "prompt": "Raw direct-flash candid photo in a cluttered apartment entryway at 4 AM. Both distinct women just arrived after a nightclub, clinging to each other and laughing hysterically, sweaty glistening skin, smudged mascara, messy clumped damp hair strands, naturally creased selected outfits. Their own selected clothes and footwear remain worn and unchanged. Personal bags and everyday objects scattered around, strict A left and B right separation, authentic 35mm grain."
+    },
+    {
+      "title": "02. Разгром на кухне",
+      "ru": "На кухне с пиццей, водой и разбросанными сумками, оба в заданных комплектах",
+      "prompt": "Chaotic candid kitchen scene at night under harsh overhead light. Open takeout boxes, water bottles, handbags and phones scattered across the counter. Both distinct women wear exactly their own selected outfits and footwear, one eating over the table, the other laughing and leaning on the fridge. Flushed sweaty faces, smudged eyeliner, tangled damp hair, zero plastic CGI, no face blending."
+    },
+    {
+      "title": "03. Ванная и зеркало",
+      "ru": "В тесной ванной у раковины, потёкшая тушь, вода на плитке, дурачатся в отражении",
+      "prompt": "Cramped bathroom mirror candid shot under bright vanity bulbs, wet sink counter with makeup wipes and lipsticks scattered everywhere. Two distinct women huddled together checking heavy smudged mascara streaks and clumped hair strands, making playful messy faces into the mirror. High anti-uncanny skin realism, pores, redness, strict identity separation. Keep their own outfits and accessories unchanged; show only garments in the crop."
+    },
+    {
+      "title": "04. Полный разнос на диване",
+      "ru": "Развалились на диване среди пледов, подушек и сумок, хохочут, одежда неизменна",
+      "prompt": "Wide candid living room shot in total apartment chaos: purses, blankets and throw pillows scattered across the floor and sofa. Both distinct women sprawled on the couch laughing uncontrollably with drinks or snacks, wearing exactly their own selected outfits and footwear with natural fabric creases, raw direct camera flash casting crisp shadows, unretouched 35mm film aesthetic."
+    },
+    {
+      "title": "05. В коридоре / на полу в угаре",
+      "ru": "Сидят на полу у стены, дурачатся на телефон, комплект A/B не меняется",
+      "prompt": "Low-angle candid smartphone flash shot inside a messy apartment hallway at night. Both distinct women sit directly on the floor leaning against the wall surrounded by bags and personal objects, goofing around for the camera with messy clumped hair, sweaty skin sheen and smudged makeup. Keep the exact selected outfits and footwear on A and B, natural body proportions, zero face or outfit swapping."
+    },
+    {
+      "title": "06. Финал в упор (пик хаоса)",
+      "ru": "Максимально крупно только оба лица: пот, потёкшая тушь, слипшиеся пряди, довольные улыбки",
+      "prompt": "Extreme tight close-up direct-flash portrait filling the frame with ONLY both faces pressed cheek-to-cheek inside a dimly lit messy apartment before crashing. Heavy glistening sweat droplets, noticeable smudged mascara streaks under eyes, damp clumped hair strands stuck to temples and cheeks, tipsy glazed eyes, genuine ecstatic grins. Maximum anti-uncanny realism: deep skin pores, fine lines, uneven redness, zero plastic smoothing, zero face blending."
+    }
+  ];
+  function wdScene(value){return value==='afterclub_home_chaos'?'afterclub_home_chaos':'classic';}
+  function wdAfterclub(spec){return Boolean(spec?.isDuo&&wdScene(spec.scene)==='afterclub_home_chaos');}
+  function wdShots(spec={isDuo:wd.duo.enabled,scene:wd.duo.scene}){return spec.isDuo?(wdAfterclub(spec)?WD_AFTERCLUB_SHOTS:WD_DUO_SHOTS):WD_SHOTS;}
+  const WD_AFTERCLUB_EXPRESSION = 'AFTERCLUB EXPRESSION: preserve exact face anatomy and identity, hair color, hairline and core hair style. Allow the requested messy or damp hair, streaked mascara, flushed cheeks, sweat and natural uninhibited laughter or playful expressions. These are temporary state changes, not identity or clothing changes. The selected clothing, shoes and accessories remain exactly on their correct wearer, no removal, swapping, unselected garments, added jackets or shoes, or damaged clothing. Natural fabric creases only. A close-up may omit garments outside its crop.';
   function wdBlankSide(){return {personId:'',name:'',refDataUrl:null,itemIds:[]};}
-  function wdBlankDuo(){return {enabled:false,duoCharId:'',activeTarget:'A',personA:wdBlankSide(),personB:wdBlankSide()};}
+  function wdBlankDuo(){return {enabled:false,duoCharId:'',activeTarget:'A',scene:'classic',personA:wdBlankSide(),personB:wdBlankSide()};}
   const wd={duo:wdBlankDuo(),items:[],selected:[],person:null,personId:'',personName:'',slots:WD_SHOTS.map(emptySlot),runSpec:null,category:'all',search:'',page:0,review:[],reviewPage:0,reviewSummary:'',ready:false,busy:false,importing:false,dbPromise:null,thumbURLs:new Map(),reviewURLs:new Map(),renderToken:0};
   const WD_PAGE=60;
   function wdStatus(text){$('wdStatus').textContent=text;}
@@ -2719,12 +2802,12 @@
   function wdDuoSide(side=wd.duo.activeTarget){return wd.duo[side==='B'?'personB':'personA'];}
   function wdSelection(side=wd.duo.activeTarget){return wd.duo.enabled?wdDuoSide(side).itemIds:wd.selected;}
   function wdNormalizedSide(s){return {personId:typeof s?.personId==='string'?s.personId:'',name:typeof s?.name==='string'?s.name:'',refDataUrl:typeof s?.refDataUrl==='string'&&s.refDataUrl?s.refDataUrl:null,itemIds:Array.isArray(s?.itemIds)?[...new Set(s.itemIds)].filter(id=>wdFind(id)).slice(0,5):[]};}
-  function wdNormalizeDuo(s){return {enabled:Boolean(s?.enabled),duoCharId:typeof s?.duoCharId==='string'?s.duoCharId:'',activeTarget:s?.activeTarget==='B'?'B':'A',personA:wdNormalizedSide(s?.personA),personB:wdNormalizedSide(s?.personB)};}
+  function wdNormalizeDuo(s){return {enabled:Boolean(s?.enabled),duoCharId:typeof s?.duoCharId==='string'?s.duoCharId:'',activeTarget:s?.activeTarget==='B'?'B':'A',scene:wdScene(s?.scene),personA:wdNormalizedSide(s?.personA),personB:wdNormalizedSide(s?.personB)};}
   function wdDuoReady(){const a=wd.duo.personA,b=wd.duo.personB;return Boolean(a.refDataUrl&&b.refDataUrl&&a.refDataUrl!==b.refDataUrl&&(!a.personId||!b.personId||a.personId!==b.personId)&&a.itemIds.length+b.itemIds.length>0);}
   function wdSyncControls(){
     const busy=wdIsBusy()||!wd.ready;
     ['wdCharacter','wdUploadPerson','wdClearPerson','wdOpenDrawer','wdGenerate','wdUploadItems','wdUploadFolder','wdControlImport','wdConfirmImport','wdCancelImport','wdImportAll','wdImportNone'].forEach(id=>$(id).disabled=busy);
-    for(const id of ['wdModeSolo','wdModeDuo','wdDuoSelect','wdPickA','wdPickB','wdUploadA','wdUploadB','wdClearA','wdClearB','wdTargetA','wdTargetB','wdDrawerA','wdDrawerB'])$(id).disabled=busy;
+    for(const id of ['wdModeSolo','wdModeDuo','wdDuoSelect','wdDuoScene','wdPickA','wdPickB','wdUploadA','wdUploadB','wdClearA','wdClearB','wdTargetA','wdTargetB','wdDrawerA','wdDrawerB'])$(id).disabled=busy;
     $('wdGenerate').disabled=busy||(wd.duo.enabled?!wdDuoReady():!wd.person||wd.selected.length<1);
     $('wdConfirmImport').disabled=busy||!wd.review.some(x=>x.checked);
     $('wdGenerate').textContent=wd.busy?'Генерация…':'Создать 6 кадров';
@@ -2757,6 +2840,7 @@
     $('wdModeSolo').classList.toggle('active',!enabled);$('wdModeDuo').classList.toggle('active',enabled);
     $('wdModeSolo').setAttribute('aria-pressed',String(!enabled));$('wdModeDuo').setAttribute('aria-pressed',String(enabled));
     $('wdSoloBox').classList.toggle('hidden',enabled);$('wdDuoBox').classList.toggle('hidden',!enabled);$('wdDuoSelect').classList.toggle('hidden',!enabled);
+    $('wdDuoScene').classList.toggle('hidden',!enabled);$('wdDuoScene').value=wdScene(wd.duo.scene);
     if(!enabled)return;
     const list=$('wdDuoSelect');list.replaceChildren(new Option('Готовый дуэт…',''));
     for(const ch of state.characters.filter(c=>c.kind==='duo'&&c.duoMeta))list.appendChild(new Option(ch.name,ch.id));
@@ -2775,6 +2859,11 @@
     wdEnsureReady();if(wdIsBusy())throw new Error('Дождитесь окончания операции.');
     if(enabled&&!wd.duo.personA.refDataUrl&&wd.person){wd.duo.personA={...wd.duo.personA,personId:wd.personId,name:wd.personName||'Персонаж A',refDataUrl:wd.person,itemIds:wd.duo.personA.itemIds.length?[...wd.duo.personA.itemIds]:[...wd.selected]};}
     wd.duo.enabled=Boolean(enabled);await wdSave();wdRenderPerson();await wdRenderOutfit();wdRenderCatalog();wdRenderResults();
+  }
+  async function wdSetScene(scene){
+    wdEnsureReady();if(wdIsBusy()||!wd.duo.enabled)return;
+    wd.duo.scene=wdScene(scene);await wdSave();wdRenderDuoUI();wdRenderResults();
+    if(wd.slots.some(s=>s.image))wdStatus('Сценарий выбран. Старые кадры сохранены. Для новой серии нажмите «Создать 6 кадров».');
   }
   async function wdSetTarget(side){
     if(wdIsBusy()||!wd.duo.enabled)return;wd.duo.activeTarget=side==='B'?'B':'A';await wdSave();wdSyncControls();wdRenderCatalog();
@@ -2977,7 +3066,7 @@
       const candidate=findChar(wd.duo.duoCharId),m=candidate?.duoMeta;
       const pair=candidate?.kind==='duo'&&m&&(m.refA||findChar(m.charAId)?.image||findChar(m.charAId)?.sections?.refs?.[0]?.image)===a.refDataUrl&&(m.refB||findChar(m.charBId)?.image||findChar(m.charBId)?.sections?.refs?.[0]?.image)===b.refDataUrl?candidate:null;
       const nameA=a.name||'Персонаж A',nameB=b.name||'Персонаж B',sharedAnchorEn=getDuoSharedAnchors(pair?.duoMeta||null);
-      return {isDuo:true,personId:pair?.id||'',duoCharId:pair?.id||'',personName:pair?.name||nameA+' и '+nameB,personA:{personId:a.personId,name:nameA,refDataUrl:a.refDataUrl,itemIds:idsA,identityCue:wdDuoIdentityCue(a,pair?.duoMeta,'A')},personB:{personId:b.personId,name:nameB,refDataUrl:b.refDataUrl,itemIds:idsB,identityCue:wdDuoIdentityCue(b,pair?.duoMeta,'B')},sharedAnchorEn,antiUncanny:state.antiUncanny,garmentIds:[...new Set([...idsA,...idsB])],garments:[...itemsA.map(x=>garment(x,'A')),...itemsB.map(x=>garment(x,'B'))],seriesId:dragId('wdseries')};
+      return {isDuo:true,scene:wdScene(wd.duo.scene),personId:pair?.id||'',duoCharId:pair?.id||'',personName:pair?.name||nameA+' и '+nameB,personA:{personId:a.personId,name:nameA,refDataUrl:a.refDataUrl,itemIds:idsA,identityCue:wdDuoIdentityCue(a,pair?.duoMeta,'A')},personB:{personId:b.personId,name:nameB,refDataUrl:b.refDataUrl,itemIds:idsB,identityCue:wdDuoIdentityCue(b,pair?.duoMeta,'B')},sharedAnchorEn,antiUncanny:state.antiUncanny,garmentIds:[...new Set([...idsA,...idsB])],garments:[...itemsA.map(x=>garment(x,'A')),...itemsB.map(x=>garment(x,'B'))],seriesId:dragId('wdseries')};
     }
     if(!wd.person)throw new Error('Сначала загрузите фото или выберите персонажа.');
     const items=wd.selected.map(wdFind);if(items.length<1||items.length>5||items.some(x=>!x))throw new Error('Выберите от 1 до 5 вещей.');
@@ -2985,7 +3074,7 @@
   }
   function wdSameLook(a,b){
     if(!a||!b||Boolean(a.isDuo)!==Boolean(b.isDuo))return false;
-    if(a.isDuo)return a.duoCharId===b.duoCharId&&a.sharedAnchorEn===b.sharedAnchorEn&&['personA','personB'].every(k=>a[k]?.refDataUrl===b[k]?.refDataUrl&&a[k]?.personId===b[k]?.personId&&(b[k]?.identityCue===undefined||a[k]?.identityCue===b[k]?.identityCue)&&(a[k]?.itemIds||[]).join('|')===(b[k]?.itemIds||[]).join('|'));
+    if(a.isDuo)return wdScene(a.scene)===wdScene(b.scene)&&a.duoCharId===b.duoCharId&&a.sharedAnchorEn===b.sharedAnchorEn&&['personA','personB'].every(k=>a[k]?.refDataUrl===b[k]?.refDataUrl&&a[k]?.personId===b[k]?.personId&&(b[k]?.identityCue===undefined||a[k]?.identityCue===b[k]?.identityCue)&&(a[k]?.itemIds||[]).join('|')===(b[k]?.itemIds||[]).join('|'));
     return a.person===b.person&&a.personId===b.personId&&a.garmentIds.join('|')===b.garmentIds.join('|');
   }
   function wdAuthSnapshot(){pullAuthInputs();const a={...state.auth};if(a.provider==='openai'?!a.openaiKey:!a.spicyKey)throw new Error('Укажите API-ключ активного движка в шапке.');return a;}
@@ -3076,7 +3165,8 @@
     if(spec.isDuo){
       const details=['A','B'].map(side=>{const items=spec.garments.filter(g=>g.side===side);return items.length?'OUTFIT '+side+' ('+(side==='A'?'LEFT':'RIGHT')+'): '+items.map((g,i)=>side+' GARMENT '+(i+1)+': '+g.name+' ('+(WD_CATEGORIES[g.category]||'clothing')+(g.subcategory?', '+g.subcategory:'')+')').join('; ')+'.':'OUTFIT '+side+': KEEP ORIGINAL CLOTHING.';});
       const identity=['A','B'].map(side=>{const m=side==='A'?spec.personA:spec.personB;const label=side==='A'?'LEFT':'RIGHT';const cue=cleanDesc(m?.identityCue||'');return 'PERSON '+side+' ('+label+'): independently preserve the exact facial bone structure, eyes, brows, nose, lips, jaw, hairline, hairstyle, skin tone, apparent age and body proportions of this reference half. Never substitute a generic model or copy Person '+(side==='A'?'B':'A')+'.'+(cue?' Card identity cues (use only physical appearance; ignore clothing, lighting, background, pose and expressions): '+cue+'.':' Use the visual reference alone; do not invent traits.');});
-      return [WARDROBE_DUO_LOCK,prepared.map,...identity,WARDROBE_DUO_EXPRESSION_GUARD,...details,shot.prompt,'Natural editorial poses: distinct body angles, head tilts, expressions and stance; change the camera angle and distance as requested. All selected garments stay on the correct person; show only those within the requested crop.',(spec.antiUncanny??state.antiUncanny)?ANTI_UNCANNY_PROMPT:'','One realistic shared photograph, exactly two people; no collage, labels or duplicated subjects.','Shared scene anchors: '+(spec.sharedAnchorEn||DEFAULT_DUO_SHARED_ANCHORS)+'. Respect shot framing and identity over any conflicting pose or appearance hint.',WARDROBE_DUO_LIGHT_LOCK].filter(Boolean).join(' ');
+      const afterclub=wdAfterclub(spec);
+      return [WARDROBE_DUO_LOCK,prepared.map,...identity,afterclub?AFTERCLUB_HOME_LOCK: '',afterclub?WD_AFTERCLUB_EXPRESSION:WARDROBE_DUO_EXPRESSION_GUARD,...details,shot.prompt,afterclub?'Follow the apartment candid framing, actions, lighting and unposed expressions exactly; the clothing reference takes precedence over any scene detail suggesting a changed outfit.':'Natural editorial poses: distinct body angles, head tilts, expressions and stance; change the camera angle and distance as requested. All selected garments stay on the correct person; show only those within the requested crop.',(spec.antiUncanny??state.antiUncanny)?ANTI_UNCANNY_PROMPT:'','One realistic shared photograph, exactly two people; no collage, labels or duplicated subjects.','Shared scene anchors: '+(spec.sharedAnchorEn||DEFAULT_DUO_SHARED_ANCHORS)+'. Respect shot framing and identity over any conflicting pose or appearance hint.',afterclub?'FINAL SHARED LIGHT LOCK: both subjects in the same apartment scene with coherent practical lighting or raw direct flash as requested, consistent shadows and exposure; no mismatched reference backgrounds.':WARDROBE_DUO_LIGHT_LOCK].filter(Boolean).join(' ');
     }
     const garmentText=spec.garments.map((g,i)=>'GARMENT '+(i+1)+': '+g.name+' ('+(WD_CATEGORIES[g.category]||'clothing')+(g.subcategory?', '+g.subcategory:'')+').').join(' ');
     return [WARDROBE_IDENTITY_LOCK,WARDROBE_EXPRESSION_GUARD,prepared.map,garmentText,shot.prompt,ANTI_UNCANNY_PROMPT,'One realistic photograph, not a diptych or collage.'].join(' ');
@@ -3130,7 +3220,7 @@
     }
     throw new Error('Неизвестный формат референсов.');
   }
-  function wdDisplayShot(i,slot){const base=(wd.duo.enabled?WD_DUO_SHOTS:WD_SHOTS)[i];return slot?.image&&slot?.meta?.slotTitle?{...base,title:slot.meta.slotTitle,ru:slot.meta.descriptionRu||base.ru}:base;}
+  function wdDisplayShot(i,slot){const base=wdShots()[i];return slot?.image&&slot?.meta?.slotTitle?{...base,title:slot.meta.slotTitle,ru:slot.meta.descriptionRu||base.ru}:base;}
   function wdRenderResults(){
     hideFrameHover();
     const grid=$('wdResults');grid.replaceChildren();
@@ -3150,7 +3240,7 @@
     }
     wdSyncControls();
   }
-  function wdResultMeta(spec,shot,i,auth,prepared,prompt){return {presetId:'wardrobe',presetName:spec.isDuo?'Гардеробная · Дуэт':'Гардеробная',slotIndex:i+1,slotTitle:shot.title,provider:auth.provider,createdAt:new Date().toISOString(),prompt,descriptionEn:'',descriptionRu:shot.ru,favorite:false,characterId:spec.personId,...(spec.isDuo?{duoPair:{nameA:spec.personA.name,nameB:spec.personB.name,idA:spec.personA.personId,idB:spec.personB.personId,duoId:spec.duoCharId,duoTitle:spec.personName,sharedAnchorEn:spec.sharedAnchorEn}}:{}),wardrobe:{isDuo:Boolean(spec.isDuo),name:spec.personName,seriesId:spec.seriesId,garmentIds:[...spec.garmentIds],garments:spec.garments.map(({id,name,category,subcategory,side})=>({id,name,category,subcategory,...(side?{side}:{})})),mode:prepared.mode,model:auth.provider==='openai'?auth.openaiModel:PROVIDERS[auth.provider]?.model,size:auth.size,quality:auth.provider==='openai'?auth.quality:undefined}};}
+  function wdResultMeta(spec,shot,i,auth,prepared,prompt){return {presetId:'wardrobe',presetName:wdAfterclub(spec)?'Гардеробная · После клуба':spec.isDuo?'Гардеробная · Дуэт':'Гардеробная',slotIndex:i+1,slotTitle:shot.title,provider:auth.provider,createdAt:new Date().toISOString(),prompt,descriptionEn:'',descriptionRu:shot.ru,favorite:false,characterId:spec.personId,...(spec.isDuo?{duoPair:{nameA:spec.personA.name,nameB:spec.personB.name,idA:spec.personA.personId,idB:spec.personB.personId,duoId:spec.duoCharId,duoTitle:spec.personName,sharedAnchorEn:spec.sharedAnchorEn}}:{}),wardrobe:{isDuo:Boolean(spec.isDuo),scene:spec.isDuo?wdScene(spec.scene):'classic',name:spec.personName,seriesId:spec.seriesId,garmentIds:[...spec.garmentIds],garments:spec.garments.map(({id,name,category,subcategory,side})=>({id,name,category,subcategory,...(side?{side}:{})})),mode:prepared.mode,model:auth.provider==='openai'?auth.openaiModel:PROVIDERS[auth.provider]?.model,size:auth.size,quality:auth.provider==='openai'?auth.quality:undefined}};}
   async function wdSaveResult(i,img,meta){
     const item={...meta,id:dragId('wdframe'),image:img};meta.libraryId=item.id;
     wd.slots[i]={status:'done',image:img,error:null,meta};
@@ -3162,7 +3252,7 @@
     if(!saved||!wardrobeSaved){wd.slots[i].storageWarning=true;wdStatus('Кадр получен, но одна из локальных копий не записалась. Скачайте ZIP до закрытия окна.');}
   }
   async function wdRunSlot(i,spec,auth,prepared){
-    const previous=wd.slots[i]||emptySlot(),shot=(spec.isDuo?WD_DUO_SHOTS:WD_SHOTS)[i],prompt=buildWardrobePrompt(shot,spec,prepared),meta=wdResultMeta(spec,shot,i,auth,prepared,prompt);
+    const previous=wd.slots[i]||emptySlot(),shot=wdShots(spec)[i],prompt=buildWardrobePrompt(shot,spec,prepared),meta=wdResultMeta(spec,shot,i,auth,prepared,prompt);
     const requestKey=dragId('wdreq');let pending=null;
     wd.slots[i]={...previous,status:'loading',error:null,progress:'Генерация…'};wdRenderResults();
     try{
@@ -3200,7 +3290,7 @@
       const prepared=await prepareWardrobeReferences(spec,auth);
       wd.runSpec=spec;await wdSave();
       for(let i=0;i<6;i++){
-        wdStatus('Кадр '+(i+1)+'/6 · '+(spec.isDuo?WD_DUO_SHOTS:WD_SHOTS)[i].title);
+        wdStatus('Кадр '+(i+1)+'/6 · '+wdShots(spec)[i].title);
         if(await wdRunSlot(i,spec,auth,prepared))count++;
         if(wd.slots[i].pendingTask){wdStatus('Задание кадра '+(i+1)+' выполняется или ожидает получения. Нажмите «Получить результат». Серия остановлена.');return;} if(wd.slots[i].fatal){wdStatus('Серия остановлена: '+wd.slots[i].error);return;} if(wd.slots[i].storageWarning){wdStatus('Кадр получен, но не удалось сохранить все копии. Скачайте ZIP до закрытия окна.');return;}
         if(i<5)await waitMs(500);
@@ -3226,7 +3316,7 @@
   }
   function wdExportName(){const names=[...new Set(wd.slots.filter(s=>s.image).map(s=>s.meta?.wardrobe?.name||'Персонаж'))];return safeFilePart(names.length===1?names[0]:'Несколько персонажей')||'Персонаж';}
   function wdMixedSeries(){return new Set(wd.slots.filter(s=>s.image).map(s=>s.meta?.wardrobe?.seriesId||'старый кадр')).size>1;}
-  async function wdContact(){if(!wd.slots.some(s=>s.image))return alert('Нет готовых кадров.');if(wdMixedSeries()&&!confirm('В сетке остались кадры предыдущего образа. Скачать смешанный контакт-лист?'))return;const data=await buildContactSheetDataUrl(wd.slots.map(s=>({...s})),{...WD_PRESET,shots:wd.duo.enabled?WD_DUO_SHOTS:WD_SHOTS});downloadDataUrl(data,wdExportName()+'_Гардеробная_contact_sheet.png');}
+  async function wdContact(){if(!wd.slots.some(s=>s.image))return alert('Нет готовых кадров.');if(wdMixedSeries()&&!confirm('В сетке остались кадры предыдущего образа. Скачать смешанный контакт-лист?'))return;const data=await buildContactSheetDataUrl(wd.slots.map(s=>({...s})),{...WD_PRESET,shots:wdShots()});downloadDataUrl(data,wdExportName()+'_Гардеробная_contact_sheet.png');}
   function wdZipBlob(files){
     const enc=new TextEncoder(),parts=[],central=[];let offset=0;
     for(const f of files){const nb=enc.encode(f.name),crc=crc32(f.data),local=new Uint8Array(30+nb.length),lv=new DataView(local.buffer);
@@ -3239,7 +3329,7 @@
     if(wd.busy||!wd.slots.some(s=>s.image)||$('wdZip').disabled)return;if(wdMixedSeries()&&!confirm('В сетке остались кадры предыдущего образа. Скачать смешанный ZIP?'))return;const btn=$('wdZip');btn.disabled=true;const original=btn.textContent;btn.textContent='Подготовка ZIP…';
     try{
       const folder=wdExportName()+'_Гардеробная_'+new Date().toISOString().replace(/[:.]/g,'-'),files=[],lines=['ГАРДЕРОБНАЯ · '+APP_VERSION,'Каждый кадр содержит фактический промпт и состав образа.'];
-      for(let i=0;i<6;i++){const s=wd.slots[i],shot=wdDisplayShot(i,s),m=s.meta||{};lines.push('','['+(i+1)+'] '+shot.title,'STATUS: '+s.status,'MODE: '+(m.wardrobe?.isDuo?'DUO':'SOLO'),'GARMENTS: '+(m.wardrobe?.garments||[]).map(g=>(g.side?g.side+' · ':'')+g.name+' ['+g.id+']').join('; '),'ENGINE: '+(m.wardrobe?.model||m.provider||''),'EN: '+(m.prompt||''),'RU: '+(m.descriptionRu||shot.ru));if(!s.image)continue;const blob=await dataUrlToBlob(s.image);files.push({name:folder+'/'+safeFilePart(shot.title).replace(/\s+/g,'_')+'.'+imageExtension(blob.type),data:new Uint8Array(await blob.arrayBuffer())});}
+      for(let i=0;i<6;i++){const s=wd.slots[i],shot=wdDisplayShot(i,s),m=s.meta||{};lines.push('','['+(i+1)+'] '+shot.title,'STATUS: '+s.status,'MODE: '+(m.wardrobe?.isDuo?'DUO':'SOLO'),'SCENE: '+wdScene(m.wardrobe?.scene),'GARMENTS: '+(m.wardrobe?.garments||[]).map(g=>(g.side?g.side+' · ':'')+g.name+' ['+g.id+']').join('; '),'ENGINE: '+(m.wardrobe?.model||m.provider||''),'EN: '+(m.prompt||''),'RU: '+(m.descriptionRu||shot.ru));if(!s.image)continue;const blob=await dataUrlToBlob(s.image);files.push({name:folder+'/'+safeFilePart(shot.title).replace(/\s+/g,'_')+'.'+imageExtension(blob.type),data:new Uint8Array(await blob.arrayBuffer())});}
       files.push({name:folder+'/prompts.txt',data:new TextEncoder().encode('\uFEFF'+lines.join('\n'))});
       const url=URL.createObjectURL(wdZipBlob(files));downloadDataUrl(url,folder+'.zip');setTimeout(()=>URL.revokeObjectURL(url),4000);
     }finally{btn.textContent=original;wdSyncControls();}
@@ -3256,6 +3346,7 @@
   function wdBind(){
     $('wdModeSolo').onclick=wdSafeAsync(()=>wdSetMode(false));$('wdModeDuo').onclick=wdSafeAsync(()=>wdSetMode(true));
     $('wdDuoSelect').onchange=wdSafeAsync(()=>wdSelectDuo($('wdDuoSelect').value));
+    $('wdDuoScene').onchange=wdSafeAsync(()=>wdSetScene($('wdDuoScene').value));
     for(const side of ['A','B']){
       $('wdTarget'+side).onclick=wdSafeAsync(()=>wdSetTarget(side));$('wdDrawer'+side).onclick=wdSafeAsync(()=>wdSetTarget(side));
       $('wdPick'+side).onchange=wdSafeAsync(async()=>{const ch=findChar($('wdPick'+side).value);if(!ch)return wdSetDuoSide(side,null);if(ch.kind==='duo')throw new Error('Выберите одиночного персонажа.');const src=ch.image||ch.sections.refs[0]?.image;if(!src)throw new Error('У персонажа нет сохранённого фото.');await wdSetDuoSide(side,src,ch.id,ch.name);});
