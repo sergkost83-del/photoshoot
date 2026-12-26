@@ -219,6 +219,45 @@
     .wd-result-media .wd-progress{position:absolute;bottom:0;left:0;right:0;padding:8px;background:#0b0d13dc;font-size:12px}
     .wd-edit-panel{display:flex;flex-direction:column;gap:8px;padding:8px;border:1px solid var(--border);border-radius:10px}
 
+
+    /* Cinema: isolated overlay; no layout or storage changes in existing tabs. */
+    #btnOpenCinema { white-space:nowrap; }
+    .cinema-overlay { position:fixed;inset:0;z-index:9999;background:#0a0b0f;display:none;flex-direction:column;color:#e9ecf1;font:13px system-ui,-apple-system,sans-serif; }
+    .cinema-overlay.open { display:flex; }
+    .cinema-topbar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:#141720;border-bottom:1px solid #262b38;}
+    .cinema-topbar>div,.cinema-tabs,.cinema-timeline-bar,.cinema-player-controls {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
+    .cinema-overlay button {padding:7px 12px;border:1px solid #353c52;border-radius:6px;background:#222736;color:#f0f2f8;cursor:pointer;font:inherit;}
+    .cinema-overlay button:disabled {opacity:.5;cursor:not-allowed;}
+    .cinema-overlay button.active,.cinema-overlay button.primary {background:#6d28d9;border-color:#7c3aed;color:white;}
+    .cinema-body {flex:1;display:grid;grid-template-columns:300px minmax(0,1fr);min-height:0;overflow:hidden;}
+    .cinema-sidebar {padding:14px;background:#12151d;border-right:1px solid #262b38;overflow:auto;display:flex;flex-direction:column;gap:12px;min-width:0;}
+    .cinema-main {padding:14px;overflow:auto;display:flex;flex-direction:column;gap:12px;min-width:0;}
+    .cinema-field label {display:block;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#aab3c5;margin-bottom:4px;}
+    .cinema-field input,.cinema-field textarea,.cinema-field select {width:100%;box-sizing:border-box;background:#1a1e29;border:1px solid #2e3446;color:#eef1f7;border-radius:6px;padding:7px 9px;font:inherit;min-width:0;}
+    .cinema-field textarea {resize:vertical;min-height:44px;}
+    .cinema-timeline-bar {padding:10px;background:#161923;border:1px solid #262b38;border-radius:8px;}
+    .cinema-sliders {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+    .cinema-slider-card,.cinema-slot-pill {background:#171b26;border:1px solid #2a3042;border-radius:8px;padding:8px 10px;min-width:0;}
+    .cinema-slider-card.active,.cinema-slot-pill.active {border-color:#7c3aed;background:#211c34;}
+    .cinema-slider-head {display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;margin-bottom:4px;}
+    .cinema-slider-head button {padding:3px 6px;}
+    .cinema-slider-card input[type=range],#cinemaSeek {width:100%;accent-color:#a78bfa;}
+    .cinema-stage {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;}
+    .cinema-preview-box,.cinema-slot-editor {background:#161923;border:1px solid #262b38;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0;}
+    .cinema-preview-box {background:#0d0f14;align-items:center;align-self:start;}
+    #cinemaCanvas {width:100%;height:auto;max-height:300px;object-fit:contain;background:#000;border-radius:6px;aspect-ratio:16/9;}
+    .cinema-player-controls {width:100%;justify-content:space-between;}
+    .cinema-strip {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;}
+    .cinema-slot-pill {text-align:center;cursor:pointer;font-size:12px;overflow:hidden;}
+    .cinema-slot-thumb {width:100%;height:64px;object-fit:contain;border-radius:4px;background:#0e1017;display:block;margin-bottom:4px;}
+    .cinema-duo-previews {display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+    .cinema-duo-previews img {width:100%;height:92px;object-fit:contain;border-radius:6px;background:#0e1017;border:1px solid #2a3042;}
+    .cinema-muted {color:#aab3c5;font-size:12px;line-height:1.45;overflow-wrap:anywhere;}
+    #cinemaStatus {min-height:1.3em;color:#c4b5fd;}
+    #cinemaTotalBadge {color:#c4b5fd;font-weight:650;}
+    .cinema-overlay [hidden] {display:none!important;}
+    @media(max-width:850px) {.cinema-body{display:flex;flex-direction:column;overflow:auto}.cinema-sidebar,.cinema-main{overflow:visible;flex:none}.cinema-stage{grid-template-columns:1fr}.cinema-sliders{grid-template-columns:repeat(2,minmax(0,1fr))}.cinema-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
   </style>
 </head>
 <body>
@@ -227,7 +266,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.25-24</span>
+        <span class="badge" id="versionBadge">v2026.12.26-28</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -235,6 +274,7 @@
         <button data-tab="library">Библиотека (<span id="libCount">0</span>)</button>
         <button data-tab="characters">Персонажи (<span id="charCount">0</span>)</button>
         <button data-tab="wardrobe">Гардеробная</button>
+        <button id="btnOpenCinema" type="button">🎬 Кино-редактор 60s</button>
       </div>
       <div class="actions">
         <button id="checkUpdateBtn" type="button">Обновить</button>
@@ -543,9 +583,73 @@
   </div>
 </div>
 
+
+<div id="cinemaOverlay" class="cinema-overlay" role="dialog" aria-modal="true" aria-labelledby="cinemaTitle" aria-hidden="true">
+  <div class="cinema-topbar">
+    <div><strong id="cinemaTitle">🎬 Кино-редактор 60s</strong>
+      <div class="cinema-tabs" aria-label="Этапы киноредактора">
+        <button type="button" class="active" data-cinema-tab="script">Сценарий</button>
+        <button type="button" data-cinema-tab="frames">Кадры 0..5</button>
+        <button type="button" data-cinema-tab="video">Видео</button>
+        <button type="button" data-cinema-tab="export">Склейка</button>
+      </div>
+    </div>
+    <div><span id="cinemaTotalBadge">Итого: 60s</span><button type="button" id="cinemaCloseBtn">Закрыть</button></div>
+  </div>
+  <div class="cinema-body">
+    <aside class="cinema-sidebar">
+      <div class="cinema-field"><label for="cinemaIdea">Идея ролика (RU)</label><textarea id="cinemaIdea" rows="3" placeholder="Две ковбойши Леся и Крис заходят в салун..."></textarea></div>
+      <button type="button" class="primary" id="cinemaIdeaBtn">Скопировать запрос сценария (EN)</button>
+      <div class="cinema-muted">Генерация сценария через API будет подключена следующим этапом. Сейчас доступен ручной сценарий и копирование запроса.</div>
+      <div class="cinema-field"><label for="cinemaNameA">A (LEFT)</label><input id="cinemaNameA" maxlength="120"></div>
+      <div class="cinema-field"><label for="cinemaNameB">B (RIGHT)</label><input id="cinemaNameB" maxlength="120"></div>
+      <div class="cinema-field"><label for="cinemaStyle">Стиль (EN)</label><textarea id="cinemaStyle" rows="3"></textarea></div>
+      <div class="cinema-field"><label for="cinemaDuoFile">Референс дуэта (авто-кроп A | B)</label>
+        <div class="cinema-duo-previews"><img id="cinemaRefA" alt="A — слева"><img id="cinemaRefB" alt="B — справа"></div>
+        <label><input type="checkbox" id="cinemaOverlap" checked> Нахлёст 5%</label>
+        <input id="cinemaDuoFile" type="file" accept="image/*">
+        <div class="cinema-muted">Локальная копия в отдельном IndexedDB; исходник не меняется.</div>
+      </div>
+      <div id="cinemaStatus" role="status" aria-live="polite"></div>
+    </aside>
+    <main class="cinema-main">
+      <div class="cinema-timeline-bar">
+        <label><input id="cinemaLockTotal" type="checkbox" checked> Удержать 60s</label>
+        <button type="button" id="cinemaCopyRebalance">Скопировать промпт пересборки</button>
+        <button type="button" id="cinemaResetTiming">Сбросить к 6×10s</button>
+        <button type="button" id="cinemaExportJSON">Сценарий .json</button>
+      </div>
+      <div id="cinemaStageNote" class="cinema-muted"></div>
+      <div id="cinemaSliders" class="cinema-sliders"></div>
+      <div class="cinema-stage">
+        <div class="cinema-preview-box">
+          <canvas id="cinemaCanvas" width="640" height="360" aria-label="Предпросмотр раскадровки"></canvas>
+          <div class="cinema-player-controls"><button type="button" class="primary" id="cinemaPlayBtn">▶ Воспроизвести</button><span id="cinemaClock">00:00 / 01:00</span></div>
+          <input type="range" id="cinemaSeek" min="0" max="60" step="0.05" value="0" aria-label="Позиция на таймлайне">
+          <div class="cinema-muted">Предпросмотр раскадровки, не готовое видео.</div>
+        </div>
+        <div class="cinema-slot-editor">
+          <div class="cinema-player-controls"><strong id="cinemaActiveTitle">Слот #01 (00–10s)</strong>
+            <label>Переход <select id="cinemaTransitionSelect"><option value="cut">cut</option><option value="flash">flash</option></select></label>
+          </div>
+          <div id="cinemaFields">
+            <div class="cinema-field"><label for="cinemaSlotLoc">Локация</label><input id="cinemaSlotLoc"></div>
+            <div class="cinema-field"><label for="cinemaSlotActionEn">Action (EN)</label><textarea id="cinemaSlotActionEn" rows="2"></textarea></div>
+            <div class="cinema-field"><label for="cinemaSlotActionRu">Перевод / заметка (RU)</label><textarea id="cinemaSlotActionRu" rows="2"></textarea></div>
+            <div class="cinema-field"><label for="cinemaSlotImgPrompt">Image Prompt (1-й кадр)</label><textarea id="cinemaSlotImgPrompt" rows="2"></textarea></div>
+            <div class="cinema-field"><label for="cinemaSlotVidPrompt">Video Prompt (движение)</label><textarea id="cinemaSlotVidPrompt" rows="2"></textarea></div>
+          </div>
+          <div class="cinema-field"><label for="cinemaFrameFile">Загрузить ключевой кадр выбранного слота</label><input type="file" id="cinemaFrameFile" accept="image/*"></div>
+        </div>
+      </div>
+      <div id="cinemaStrip" class="cinema-strip"></div>
+    </main>
+  </div>
+</div>
+
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.26-27';
+  const APP_VERSION = 'v2026.12.26-28';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
@@ -2765,7 +2869,7 @@
   function switchTab(tab) {
     closeFrameMenus();
     if(tab!=='wardrobe'&&!$('wdDrawer').classList.contains('hidden'))wdOpenDrawer(false);
-    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.tabs button[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     $('tab-studio').classList.toggle('hidden', tab !== 'studio');
     $('tab-library').classList.toggle('hidden', tab !== 'library');
     $('tab-characters').classList.toggle('hidden', tab !== 'characters');
@@ -2792,7 +2896,7 @@
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closeFrameMenus();});
   window.addEventListener('resize',()=>closeFrameMenus());
   document.addEventListener('scroll',e=>{if(!e.target.closest?.('.menu-popover'))closeFrameMenus();},true);
-  document.querySelectorAll('.tabs button').forEach(b => {
+  document.querySelectorAll('.tabs button[data-tab]').forEach(b => {
     b.onclick = () => switchTab(b.dataset.tab);
     if(b.dataset.tab!=='wardrobe')bindDropZone(b,{kind:'tab',tab:b.dataset.tab},true);
   });
@@ -3766,6 +3870,277 @@
     $('wdConfirmImport').onclick=wdSafeAsync(wdConfirmImport);$('wdCancelImport').onclick=wdCancelImport;
     $('wdGenerate').onclick=wdSafeAsync(generateWardrobeSeries);$('wdSheet').onclick=wdSafeAsync(wdContact);$('wdZip').onclick=wdSafeAsync(wdDownloadZip);
   }
+
+
+  // Cinema v1: separate local project DB, bounded thumbnails, no API requests.
+  const CINEMA_DB='PhotoshootCinemaDB_v1', CINEMA_KEY='project';
+  const cinemaMin=2, cinemaMax=25, cinemaTarget=60;
+  let cinemaState=null, cinemaActiveIndex=0, cinemaTab='script', cinemaDBPromise=null, cinemaSaveTimer=null, cinemaSaveQueue=Promise.resolve(),cinemaDirty=false;
+  let cinemaOpen=false, cinemaOpening=false, cinemaBusy=false, cinemaPreviewEpoch=0, cinemaPreviousInert=false, cinemaPreviousOverflow='';
+  let cinemaPlaying=false, cinemaRaf=0, cinemaStart=0, cinemaTime=0;
+  let cinemaMedia=new Map(), cinemaCards=[], cinemaPills=[];
+  function cinemaDefault(){
+    const t=[
+      ['Двери салуна','Both outlaw women push open swinging saloon doors into dusty backlight.','Обе распахивают двери и заходят в пыльный зал.'],
+      ['Стол с картами','Tense glance across a scarred wooden poker table.','Напряжённый обмен взглядами над столом с картами.'],
+      ['Стойка бара','Back-to-back stance by a wooden bar counter, bottles behind them.','Прикрывают друг друга спинами у барной стойки.'],
+      ['Лестница','Quick retreat up wooden stairs looking down over their shoulders.','Быстрый отход вверх по лестнице с оглядкой.'],
+      ['Балкон','Looking down over the smoky saloon from the balcony railing.','Смотрят вниз сквозь пыль и дым с балкона.'],
+      ['Крупный план','Tight duo close-up, dust and sweat sheen, confident stares.','Финальный взгляд в камеру перед уходом.']
+    ];
+    return {title:'Разборка в салуне: Леся и Крис',ideaRu:'',targetDurationSec:60,durationSec:60,aspectRatio:'16:9',lockTotal:true,
+      duoLock:{left:'Lesya',right:'Kris',rule:'Keep exact faces, hair, tattoos and outfits from reference; no face swapping.'},
+      styleAnchor:'spaghetti western, dust, harsh sunset light, 35mm film grain, raw skin pores',overlap:true,hasDuo:false,
+      scenes:t.map(([location,actionEn,actionRu],i)=>({index:i,startSec:i*10,endSec:(i+1)*10,durationSec:10,lockedDuration:false,location,actionEn,actionRu,imagePrompt:actionEn,videoPrompt:'Slow cinematic camera move, subtle cloth and dust motion.',transitionNext:'cut',hasFrame:false})),
+    };
+  }
+  function cinemaClamp(n,lo,hi){n=Number(n);return Math.max(lo,Math.min(hi,Number.isFinite(n)?Math.round(n):lo));}
+  function cinemaTimes(scenes){let total=0;return {scenes:scenes.map((s,index)=>{const startSec=total;total+=s.durationSec;return {...s,index,startSec,endSec:total};}),durationSec:total};}
+  function cinemaSum(s){return s.reduce((a,x)=>a+x.durationSec,0);}
+  function cinemaSpread(scenes,pool,target){
+    let delta=target-cinemaSum(scenes);
+    while(delta!==0){
+      let moved=false;for(const i of pool){
+        const s=scenes[i];if(delta>0&&s.durationSec<cinemaMax){s.durationSec++;delta--;moved=true;}
+        else if(delta<0&&s.durationSec>cinemaMin){s.durationSec--;delta++;moved=true;}
+        if(!delta)break;
+      }
+      if(!moved)return false;
+    }
+    return true;
+  }
+  // Returns an exact 60s edit when feasible; never writes to a locked scene.
+  function rebalanceCinemaDurations(storyboard,changedIndex,newDuration,lockTotal=storyboard.lockTotal){
+    const scenes=storyboard.scenes.map(s=>({...s})), changed=scenes[changedIndex];
+    if(!changed||changed.lockedDuration)return storyboard;
+    let desired=cinemaClamp(newDuration,cinemaMin,cinemaMax);
+    const pool=scenes.map((s,i)=>i).filter(i=>i!==changedIndex&&!scenes[i].lockedDuration);
+    if(lockTotal){
+      const fixed=scenes.reduce((n,s,i)=>n+(i!==changedIndex&&s.lockedDuration?s.durationSec:0),0);
+      const lo=Math.max(cinemaMin,cinemaTarget-fixed-pool.length*cinemaMax),hi=Math.min(cinemaMax,cinemaTarget-fixed-pool.length*cinemaMin);
+      if(lo>hi)return storyboard;
+      desired=cinemaClamp(desired,lo,hi);
+    }
+    changed.durationSec=desired;
+    if(lockTotal&&!cinemaSpread(scenes,pool,cinemaTarget))return storyboard;
+    return {...storyboard,...cinemaTimes(scenes)};
+  }
+  function cinemaLockAll(storyboard,locked){
+    if(!locked)return {...storyboard,lockTotal:false};
+    const scenes=storyboard.scenes.map(s=>({...s})),pool=scenes.map((s,i)=>i).filter(i=>!scenes[i].lockedDuration);
+    if(!cinemaSpread(scenes,pool,cinemaTarget))return null;
+    return {...storyboard,lockTotal:true,...cinemaTimes(scenes)};
+  }
+  function cinemaNormalize(raw){
+    const base=cinemaDefault();if(!raw||!Array.isArray(raw.scenes)||raw.scenes.length!==6)return base;
+    const str=(v,f='',limit=12000)=>typeof v==='string'?v.slice(0,limit):f;
+    const scenes=base.scenes.map((s,i)=>{const x=raw.scenes[i]||{};return {...s,durationSec:cinemaClamp(x.durationSec??s.durationSec,2,25),lockedDuration:!!x.lockedDuration,
+      location:str(x.location,s.location,500),actionEn:str(x.actionEn,s.actionEn),actionRu:str(x.actionRu,s.actionRu),
+      imagePrompt:str(x.imagePrompt,s.imagePrompt),videoPrompt:str(x.videoPrompt,s.videoPrompt),transitionNext:x.transitionNext==='flash'?'flash':'cut',hasFrame:!!x.hasFrame};});
+    const v={...base,title:str(raw.title,base.title,200),ideaRu:str(raw.ideaRu),styleAnchor:str(raw.styleAnchor,base.styleAnchor),
+      duoLock:{left:str(raw.duoLock?.left,base.duoLock.left,120),right:str(raw.duoLock?.right,base.duoLock.right,120),rule:base.duoLock.rule},
+      overlap:raw.overlap!==false,hasDuo:!!raw.hasDuo,lockTotal:false,...cinemaTimes(scenes)};
+    return raw.lockTotal!==false?(cinemaLockAll(v,true)||v):v;
+  }
+  function cinemaDB(){
+    if(!cinemaDBPromise)cinemaDBPromise=new Promise((resolve,reject)=>{
+      const req=indexedDB.open(CINEMA_DB,1);
+      req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('kv'))req.result.createObjectStore('kv');};
+      req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>{db.close();cinemaDBPromise=null;};resolve(db);};
+      req.onerror=()=>reject(req.error||new Error('Хранилище кино недоступно.'));
+      req.onblocked=()=>reject(new Error('Закройте другое окно киноредактора.'));
+    }).catch(e=>{cinemaDBPromise=null;throw e;});
+    return cinemaDBPromise;
+  }
+  async function cinemaRead(key){const db=await cinemaDB();return new Promise((resolve,reject)=>{const tx=db.transaction('kv','readonly'),req=tx.objectStore('kv').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);tx.onabort=()=>reject(tx.error);});}
+  async function cinemaWrite(entries){
+    const db=await cinemaDB();return new Promise((resolve,reject)=>{const tx=db.transaction('kv','readwrite');const store=tx.objectStore('kv');
+      try{for(const [k,v] of entries)store.put(v,k);}catch(e){try{tx.abort();}catch{}reject(e);return;}
+      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Не удалось сохранить кино.'));tx.onabort=()=>reject(tx.error||new Error('Сохранение прервано.'));
+    });
+  }
+  function cinemaStatus(text){$('cinemaStatus').textContent=text;}
+  function cinemaQueue(entries){const next=cinemaSaveQueue.catch(()=>{}).then(()=>cinemaWrite(entries));cinemaSaveQueue=next;return next;}
+  function cinemaSnapshot(){return JSON.parse(JSON.stringify(cinemaState));}
+  function cinemaFlushSave(){
+    clearTimeout(cinemaSaveTimer);cinemaSaveTimer=null;if(!cinemaState||!cinemaDirty)return cinemaSaveQueue.catch(()=>{});
+    const copy=cinemaSnapshot();cinemaDirty=false;
+    const work=cinemaQueue([[CINEMA_KEY,copy]]);
+    return work.then(()=>{if(cinemaOpen&&!cinemaBusy&&!cinemaDirty)cinemaStatus('Сохранено локально.');},e=>{cinemaDirty=true;cinemaStatus('Не сохранилось: '+e.message);});
+  }
+  function scheduleCinemaSave(){cinemaDirty=true;clearTimeout(cinemaSaveTimer);cinemaSaveTimer=setTimeout(cinemaFlushSave,400);if(cinemaOpen&&!cinemaBusy)cinemaStatus('Изменения…');}
+  function cinemaClockText(sec){const n=Math.max(0,Math.floor(sec));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');}
+  function cinemaUpdateClock(){const d=cinemaState?.durationSec||60;$('cinemaClock').textContent=cinemaClockText(cinemaTime)+' / '+cinemaClockText(d);$('cinemaSeek').max=d;$('cinemaSeek').value=Math.min(cinemaTime,d);}
+  function cinemaReleaseMedia(){cinemaPreviewEpoch++;for(const m of cinemaMedia.values())URL.revokeObjectURL(m.url);cinemaMedia.clear();
+    for(const id of ['cinemaRefA','cinemaRefB'])$(id).removeAttribute('src');for(const p of cinemaPills)p.img.removeAttribute('src');
+  }
+  async function cinemaLoadThumb(key,epoch){
+    const blob=await cinemaRead(key);if(!cinemaOpen||epoch!==cinemaPreviewEpoch||!(blob instanceof Blob))return;
+    const url=URL.createObjectURL(blob),img=new Image();img.decoding='async';
+    try{await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url;});
+      if(!cinemaOpen||epoch!==cinemaPreviewEpoch){URL.revokeObjectURL(url);return;}
+      cinemaMedia.set(key,{url,img});
+    }catch{URL.revokeObjectURL(url);}
+  }
+  async function cinemaRefreshMedia(){
+    cinemaReleaseMedia();const epoch=cinemaPreviewEpoch;
+    const keys=[];
+    if(cinemaState.hasDuo)keys.push('duo-a','duo-b','duo-cover');
+    for(const scene of cinemaState.scenes)if(scene.hasFrame)keys.push('frame-thumb-'+scene.index);
+    await Promise.all(keys.map(k=>cinemaLoadThumb(k,epoch)));
+    if(!cinemaOpen||epoch!==cinemaPreviewEpoch)return;
+    for(const [id,key] of [['cinemaRefA','duo-a'],['cinemaRefB','duo-b']]){const m=cinemaMedia.get(key);if(m)$(id).src=m.url;}
+    cinemaRenderTimeline();cinemaRenderPreview();
+  }
+  function cinemaFrameKey(i){return cinemaState.scenes[i]?.hasFrame?'frame-thumb-'+i:i===0&&cinemaState.hasDuo?'duo-cover':'';}
+  function cinemaSceneAt(sec){
+    const scenes=cinemaState.scenes;
+    return scenes.find(s=>sec<s.endSec)||scenes[scenes.length-1];
+  }
+  function cinemaRenderPreview(){
+    if(!cinemaOpen||!cinemaState)return;
+    const canvas=$('cinemaCanvas'),ctx=canvas.getContext('2d');if(!ctx)return;
+    const scene=cinemaSceneAt(cinemaTime),w=canvas.width,h=canvas.height;
+    const m=cinemaMedia.get(cinemaFrameKey(scene.index)),img=m?.img;
+    ctx.fillStyle='#0d0f14';ctx.fillRect(0,0,w,h);
+    if(img?.naturalWidth&&img.naturalHeight){
+      const scale=Math.min(w/img.naturalWidth,h/img.naturalHeight),dw=img.naturalWidth*scale,dh=img.naturalHeight*scale;
+      ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);
+    }else{
+      ctx.fillStyle='#c4b5fd';ctx.font='bold 22px system-ui';ctx.fillText('Сцена #'+String(scene.index+1).padStart(2,'0')+' · '+scene.durationSec+'s',24,145,w-48);
+      ctx.fillStyle='#aab3c5';ctx.font='16px system-ui';ctx.fillText((scene.location||'Нет ключевого кадра'),24,178,w-48);
+    }
+    if(scene.index&&cinemaState.scenes[scene.index-1]?.transitionNext==='flash'&&cinemaPlaying&&cinemaTime-scene.startSec<.10){
+      ctx.fillStyle='rgba(255,255,255,'+(.35*(1-(cinemaTime-scene.startSec)/.10))+')';ctx.fillRect(0,0,w,h);
+    }
+    cinemaUpdateClock();
+  }
+  function cinemaPause(){cinemaPlaying=false;if(cinemaRaf)cancelAnimationFrame(cinemaRaf);cinemaRaf=0;$('cinemaPlayBtn').textContent='▶ Воспроизвести';}
+  function cinemaTogglePlay(){
+    if(!cinemaOpen||!cinemaState)return;if(cinemaPlaying){cinemaPause();return;}
+    if(cinemaTime>=cinemaState.durationSec)cinemaTime=0;
+    cinemaPlaying=true;cinemaStart=performance.now()-cinemaTime*1000;$('cinemaPlayBtn').textContent='❚❚ Пауза';
+    const tick=now=>{if(!cinemaPlaying||!cinemaOpen)return;cinemaTime=Math.min(cinemaState.durationSec,(now-cinemaStart)/1000);cinemaRenderPreview();if(cinemaTime>=cinemaState.durationSec){cinemaPause();return;}cinemaRaf=requestAnimationFrame(tick);};
+    cinemaRaf=requestAnimationFrame(tick);
+  }
+  const CINEMA_FIELDS={cinemaSlotLoc:'location',cinemaSlotActionEn:'actionEn',cinemaSlotActionRu:'actionRu',cinemaSlotImgPrompt:'imagePrompt',cinemaSlotVidPrompt:'videoPrompt',cinemaTransitionSelect:'transitionNext'};
+  function cinemaRenderFields(){
+    const active=cinemaState.scenes[cinemaActiveIndex];for(const [id,key] of Object.entries(CINEMA_FIELDS))$(id).value=active[key]||'';
+    $('cinemaActiveTitle').textContent='Слот #'+String(cinemaActiveIndex+1).padStart(2,'0')+' ('+active.startSec+'–'+active.endSec+'s)';
+  }
+  function cinemaRenderTimeline(){
+    if(!cinemaState)return;const d=cinemaState.durationSec;
+    $('cinemaTotalBadge').textContent='Итого: '+d+'s';$('cinemaLockTotal').checked=cinemaState.lockTotal;
+    cinemaState.scenes.forEach((s,i)=>{
+      const c=cinemaCards[i],p=cinemaPills[i];c.root.classList.toggle('active',i===cinemaActiveIndex);p.root.classList.toggle('active',i===cinemaActiveIndex);
+      c.head.textContent='#'+String(i+1).padStart(2,'0')+' ('+s.startSec+'–'+s.endSec+'s)';c.duration.textContent=s.durationSec+'s';
+      c.range.value=s.durationSec;c.range.disabled=s.lockedDuration;c.range.setAttribute('aria-valuetext',s.durationSec+' секунд');
+      c.lock.textContent=s.lockedDuration?'🔒':'🔓';c.lock.setAttribute('aria-pressed',String(s.lockedDuration));c.lock.title=s.lockedDuration?'Разблокировать длительность':'Заблокировать длительность';
+      p.label.textContent='#'+(i+1)+' · '+s.durationSec+'s · '+s.transitionNext;
+      const m=cinemaMedia.get(cinemaFrameKey(i));if(m){if(p.img.getAttribute('src')!==m.url)p.img.src=m.url;p.img.hidden=false;p.empty.hidden=true;}
+      else {p.img.removeAttribute('src');p.img.hidden=true;p.empty.hidden=false;}
+    });
+    const a=cinemaState.scenes[cinemaActiveIndex];$('cinemaActiveTitle').textContent='Слот #'+String(cinemaActiveIndex+1).padStart(2,'0')+' ('+a.startSec+'–'+a.endSec+'s)';
+    cinemaTime=Math.min(cinemaTime,d);cinemaUpdateClock();
+  }
+  function cinemaSelect(i){
+    if(!cinemaState)return;cinemaPause();cinemaActiveIndex=i;cinemaTime=cinemaState.scenes[i].startSec;cinemaRenderFields();cinemaRenderTimeline();cinemaRenderPreview();
+  }
+  function cinemaBuildControls(){
+    if(cinemaCards.length)return;
+    for(let i=0;i<6;i++){
+      const root=document.createElement('div');root.className='cinema-slider-card';root.innerHTML='<div class="cinema-slider-head"><span></span><b></b><button type="button"></button></div><input type="range" min="2" max="25" step="1">';
+      const [head,duration,lock,range]=[root.querySelector('span'),root.querySelector('b'),root.querySelector('button'),root.querySelector('input')];
+      range.setAttribute('aria-label','Длительность сцены '+(i+1));lock.setAttribute('aria-label','Замок сцены '+(i+1));
+      root.addEventListener('click',e=>{if(!e.target.closest('button,input'))cinemaSelect(i);});
+      lock.onclick=e=>{e.stopPropagation();cinemaState.scenes[i].lockedDuration=!cinemaState.scenes[i].lockedDuration;scheduleCinemaSave();cinemaRenderTimeline();};
+      range.oninput=()=>{cinemaPause();cinemaState=rebalanceCinemaDurations(cinemaState,i,range.value);cinemaRenderTimeline();cinemaRenderPreview();scheduleCinemaSave();};
+      $('cinemaSliders').append(root);cinemaCards.push({root,head,duration,lock,range});
+      const pill=document.createElement('button');pill.type='button';pill.className='cinema-slot-pill';pill.innerHTML='<img class="cinema-slot-thumb" alt="" hidden><span class="cinema-slot-thumb cinema-muted">нет кадра</span><span></span>';
+      const img=pill.querySelector('img'),[empty,label]=pill.querySelectorAll('span');pill.onclick=()=>cinemaSelect(i);
+      $('cinemaStrip').append(pill);cinemaPills.push({root:pill,img,empty,label});
+    }
+  }
+  function cinemaSwitchTab(name){
+    cinemaTab=name;
+    document.querySelectorAll('[data-cinema-tab]').forEach(x=>{x.classList.toggle('active',x.dataset.cinemaTab===name);x.setAttribute('aria-pressed',String(x.dataset.cinemaTab===name));});
+    $('cinemaStageNote').textContent={script:'Пишите сценарий EN/RU и настраивайте длительности сцен.',frames:'Загрузите ключевой кадр в каждый слот. Слот 0 использует обложку дуэта, пока не загружен отдельный кадр.',video:'Автоматическая генерация и монтаж настоящих видеоклипов будут подключены позже. Сейчас доступны промпты движений и предпросмотр раскадровки.',export:'Готовый видеоэкспорт будет подключён позже. JSON сценария уже можно сохранить.'}[name];
+    $('cinemaFields').hidden=name==='export';$('cinemaFrameFile').parentElement.hidden=name==='video'||name==='export';
+  }
+  function cinemaSetInputs(){
+    $('cinemaIdea').value=cinemaState.ideaRu;$('cinemaNameA').value=cinemaState.duoLock.left;$('cinemaNameB').value=cinemaState.duoLock.right;$('cinemaStyle').value=cinemaState.styleAnchor;$('cinemaOverlap').checked=cinemaState.overlap;
+  }
+  function cinemaPromptData(){const {hasDuo,overlap,...rest}=cinemaSnapshot();return {...rest,scenes:rest.scenes.map(({hasFrame,...s})=>s)};}
+  async function cinemaCopy(text){
+    try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);cinemaStatus('Скопировано в буфер.');return;}}catch{}
+    const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.left='5%';area.style.top='12%';area.style.width='90%';area.style.height='75%';area.style.zIndex='10001';area.setAttribute('aria-label','Текст промпта');
+    $('cinemaOverlay').append(area);area.focus();area.select();let ok=false;try{ok=document.execCommand('copy');}catch{}
+    if(ok){area.remove();cinemaStatus('Скопировано в буфер.');}else{area.addEventListener('blur',()=>area.remove(),{once:true});cinemaStatus('Выделен текст: нажмите Ctrl+C, затем Esc.');}
+  }
+  async function cinemaFrameThumb(file){
+    const url=URL.createObjectURL(file),img=new Image();
+    try{await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error('Не удалось открыть изображение.'));img.src=url;});
+      const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h||w*h>80000000)throw new Error('Слишком большое разрешение.');
+      const scale=Math.min(1,420/w,420/h),c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));
+      const ctx=c.getContext('2d');ctx.fillStyle='#15171e';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
+      return await new Promise((resolve,reject)=>c.toBlob(b=>{c.width=c.height=1;b?resolve(b):reject(new Error('Не удалось создать миниатюру.'));},'image/jpeg',.8));
+    }finally{URL.revokeObjectURL(url);}
+  }
+  async function cinemaImport(file,duo){
+    if(!file||!file.type?.startsWith('image/')||!cinemaOpen||cinemaBusy)return;
+    if(file.size>50*1024*1024){cinemaStatus('Лимит одного изображения 50 МБ.');return;}
+    const i=cinemaActiveIndex;cinemaBusy=true;$('cinemaDuoFile').disabled=$('cinemaFrameFile').disabled=true;cinemaStatus('Подготовка локальных изображений…');
+    try{
+      const thumb=await cinemaFrameThumb(file);let entries;
+      if(duo){
+        const result=await splitDuoImageToAB(await readRefFile(file),{overlap:cinemaState.overlap ? .05 : 0});
+        const [left,right,cover]=await Promise.all([dataUrlToBlob(result.left),dataUrlToBlob(result.right),dataUrlToBlob(result.coverThumb)]);
+        entries=[['duo-original',file],['duo-a',left],['duo-b',right],['duo-cover',cover]];
+      }else entries=[['frame-original-'+i,file],['frame-thumb-'+i,thumb]];
+      await cinemaFlushSave();const copy=cinemaSnapshot();if(duo)copy.hasDuo=true;else copy.scenes[i].hasFrame=true;
+      await cinemaQueue([...entries,[CINEMA_KEY,copy]]);
+      if(duo)cinemaState.hasDuo=true;else cinemaState.scenes[i].hasFrame=true;
+      // Preserve text edits made while the image transaction was pending.
+      scheduleCinemaSave();await cinemaRefreshMedia();cinemaStatus('Фото сохранено локально. Оригинал отдельно от миниатюр.');
+    }catch(e){cinemaStatus('Не удалось сохранить фото: '+(e.message||e));}
+    finally{cinemaBusy=false;$('cinemaDuoFile').disabled=$('cinemaFrameFile').disabled=false;}
+  }
+  async function openCinemaEditor(){
+    if(cinemaOpen||cinemaOpening)return;cinemaOpening=true;
+    try{
+      if(!cinemaState){cinemaState=cinemaNormalize(await cinemaRead(CINEMA_KEY));}
+      cinemaBuildControls();cinemaPreviousInert=document.querySelector('.app').inert;document.querySelector('.app').inert=true;
+      cinemaPreviousOverflow=document.body.style.overflow;document.body.style.overflow='hidden';cinemaOpen=true;cinemaTime=cinemaState.scenes[cinemaActiveIndex].startSec;
+      $('cinemaOverlay').classList.add('open');$('cinemaOverlay').setAttribute('aria-hidden','false');cinemaSetInputs();cinemaRenderFields();cinemaRenderTimeline();cinemaSwitchTab(cinemaTab);cinemaRenderPreview();$('cinemaCloseBtn').focus();
+      cinemaStatus('Локальный редактор готов.');await cinemaRefreshMedia();
+    }catch(e){if(cinemaOpen)cinemaStatus('Ошибка загрузки: '+e.message);else alert('Не удалось открыть киноредактор: '+e.message);}
+    finally{cinemaOpening=false;}
+  }
+  async function closeCinemaEditor(){
+    if(!cinemaOpen)return;if(cinemaBusy){cinemaStatus('Дождитесь сохранения фотографии.');return;}
+    cinemaPause();await cinemaFlushSave();if(cinemaDirty){cinemaStatus('Не удалось сохранить изменения. Повторите закрытие после проверки хранилища.');return;}cinemaOpen=false;cinemaReleaseMedia();
+    $('cinemaOverlay').classList.remove('open');$('cinemaOverlay').setAttribute('aria-hidden','true');
+    document.querySelector('.app').inert=cinemaPreviousInert;document.body.style.overflow=cinemaPreviousOverflow;$('btnOpenCinema').focus();
+  }
+  function cinemaBind(){
+    $('btnOpenCinema').onclick=openCinemaEditor;$('cinemaCloseBtn').onclick=closeCinemaEditor;
+    for(const [id,key] of Object.entries(CINEMA_FIELDS))$(id).addEventListener('input',()=>{if(!cinemaState)return;cinemaState.scenes[cinemaActiveIndex][key]=$(id).value;scheduleCinemaSave();if(key==='transitionNext')cinemaRenderTimeline();if(key==='location')cinemaRenderPreview();});
+    for(const [id,fn] of Object.entries({cinemaIdea:v=>{cinemaState.ideaRu=v;if(v.trim())cinemaState.title=v.trim().slice(0,60);},cinemaNameA:v=>cinemaState.duoLock.left=v,cinemaNameB:v=>cinemaState.duoLock.right=v,cinemaStyle:v=>cinemaState.styleAnchor=v}))$(id).oninput=()=>{fn($(id).value);scheduleCinemaSave();};
+    $('cinemaOverlap').onchange=()=>{cinemaState.overlap=$('cinemaOverlap').checked;scheduleCinemaSave();};
+    $('cinemaLockTotal').onchange=()=>{const next=cinemaLockAll(cinemaState,$('cinemaLockTotal').checked);if(!next){$('cinemaLockTotal').checked=false;cinemaStatus('60s недостижимы с текущими замками. Разблокируйте сцену.');return;}cinemaPause();cinemaState=next;cinemaRenderTimeline();cinemaRenderPreview();scheduleCinemaSave();};
+    $('cinemaResetTiming').onclick=()=>{if(!confirm('Сбросить длительности до 6×10s и снять замки? Тексты и фото останутся.'))return;cinemaPause();cinemaState={...cinemaState,lockTotal:true,...cinemaTimes(cinemaState.scenes.map(s=>({...s,durationSec:10,lockedDuration:false})))};cinemaTime=0;cinemaRenderTimeline();cinemaRenderPreview();scheduleCinemaSave();};
+    $('cinemaPlayBtn').onclick=cinemaTogglePlay;$('cinemaSeek').oninput=()=>{cinemaPause();cinemaTime=Number($('cinemaSeek').value);cinemaRenderPreview();};
+    $('cinemaDuoFile').onchange=async e=>{try{await cinemaImport(e.target.files?.[0],true);}finally{e.target.value='';}};
+    $('cinemaFrameFile').onchange=async e=>{try{await cinemaImport(e.target.files?.[0],false);}finally{e.target.value='';}};
+    $('cinemaCopyRebalance').onclick=()=>cinemaCopy('Rewrite scene actions, imagePrompt and videoPrompt to fit durationSec. Keep exact plot, characters, locations, ending and LEFT/RIGHT identity lock. Compress short scenes to one action; longer scenes may add beats. Return valid JSON with exactly six scenes, EN/RU, unchanged durations and locks.\n'+JSON.stringify(cinemaPromptData(),null,2));
+    $('cinemaIdeaBtn').onclick=()=>{if(!cinemaState.ideaRu.trim()){cinemaStatus('Сначала введите идею ролика.');return;}cinemaCopy('Write a six-scene cinematic storyboard based on ideaRu. Maintain distinct LEFT/RIGHT identities, location continuity, exact durationSec and transitionNext. Return valid JSON with bilingual actions and image/video prompts.\n'+JSON.stringify(cinemaPromptData(),null,2));};
+    $('cinemaExportJSON').onclick=()=>{const b=new Blob([JSON.stringify(cinemaPromptData(),null,2)],{type:'application/json'}),u=URL.createObjectURL(b);downloadDataUrl(u,'cinema-storyboard.json');setTimeout(()=>URL.revokeObjectURL(u),4000);cinemaStatus('JSON сценария подготовлен.');};
+    document.querySelectorAll('[data-cinema-tab]').forEach(x=>x.onclick=()=>cinemaSwitchTab(x.dataset.cinemaTab));
+    document.addEventListener('keydown',e=>{if(!cinemaOpen||e.key!=='Escape')return;e.preventDefault();const copied=$('cinemaOverlay').querySelector('textarea[readonly]');if(copied){copied.remove();return;}closeCinemaEditor();});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(cinemaOpen)cinemaPause();cinemaFlushSave();}});
+    window.addEventListener('pagehide',()=>{cinemaPause();cinemaFlushSave();cinemaReleaseMedia();});
+  }
+  cinemaBind();
 
   wdBind();
   (async function init() {
