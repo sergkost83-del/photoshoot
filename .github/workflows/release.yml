@@ -27,6 +27,12 @@ jobs:
           echo "tag=$TAG" >> $GITHUB_OUTPUT
           echo "{\"version\":\"$TAG\"}" > version.json
 
+      - name: Package local FFmpeg assembler
+        run: |
+          python3 -m py_compile assemble_cinema.py
+          zip -j cinema_ffmpeg.zip assemble_cinema.py assemble_cinema.bat CINEMA_README.txt
+          unzip -t cinema_ffmpeg.zip
+
       - name: Create or Update Release
         uses: softprops/action-gh-release@v2
         with:
@@ -35,4 +41,5 @@ jobs:
           files: |
             photoshoot.html
             version.json
+            cinema_ffmpeg.zip
           make_latest: true

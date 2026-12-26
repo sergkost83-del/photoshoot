@@ -285,7 +285,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.26-29</span>
+        <span class="badge" id="versionBadge">v2026.12.26-30</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -646,6 +646,7 @@
           <button type="button" class="primary" id="cvGenerateMissing" disabled>Сгенерировать недостающие</button>
           <button type="button" id="cvRetryFailed" disabled>Повторить упавшие</button>
           <button type="button" id="cvExportManifest">Экспорт manifest.json</button>
+          <button type="button" id="cvGetAssembler">Скачать FFmpeg-склейщик</button>
           <button type="button" id="cvClearAll">Очистить клипы</button>
         </div>
         <div id="cvAdapterNote" class="cinema-muted">Видео-API ещё не подключён. Загрузите настоящие клипы вручную. Очередь подготовлена, платных запросов нет.</div>
@@ -685,7 +686,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.26-29';
+  const APP_VERSION = 'v2026.12.26-30';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
@@ -4100,7 +4101,7 @@
   function cinemaSwitchTab(name){
     cinemaTab=name;
     document.querySelectorAll('[data-cinema-tab]').forEach(x=>{x.classList.toggle('active',x.dataset.cinemaTab===name);x.setAttribute('aria-pressed',String(x.dataset.cinemaTab===name));});
-    $('cinemaStageNote').textContent={script:'Пишите сценарий EN/RU и настраивайте длительности сцен.',frames:'Загрузите ключевой кадр в каждый слот. Слот 0 использует обложку дуэта, пока не загружен отдельный кадр.',video:'Загрузите реальные видеоклипы, проверьте длительности, trim и стыки. Автогенерация ждёт API.',export:'Подготовьте manifest.json для склейки и скачайте оригиналы клипов. Видеоэкспорт пока не подключён.'}[name];
+    $('cinemaStageNote').textContent={script:'Пишите сценарий EN/RU и настраивайте длительности сцен.',frames:'Загрузите ключевой кадр в каждый слот. Слот 0 использует обложку дуэта, пока не загружен отдельный кадр.',video:'Загрузите реальные видеоклипы, проверьте длительности, trim и стыки. Автогенерация ждёт API.',export:'Скачайте manifest.json, оригиналы сцен и комплект FFmpeg-склейщика. Положите файлы рядом с BAT или в clips/ и запустите BAT на Windows.'}[name];
     $('cinemaFields').hidden=name==='export';$('cinemaFrameFile').parentElement.hidden=name==='video'||name==='export';cvTabChanged(name);
   }
   function cinemaSetInputs(){
@@ -4426,7 +4427,7 @@
     cvVideoQueue=new CinemaVideoQueue({getStoryboard:()=>cinemaState,providerFn:null,onUpdate:(i,meta)=>cvCommitMeta(i,meta),onState:cvRender,onClip:cvImport});
     $('cvGenerateMissing').onclick=()=>cvVideoQueue.enqueueAllMissing();$('cvRetryFailed').onclick=()=>cvVideoQueue.retryFailed();
     $('cvStop').onclick=()=>{cvStopPreview();cvStatus('Предпросмотр остановлен.');};
-    $('cvClearAll').onclick=cvClear;$('cvExportManifest').onclick=cvExport;$('cvPreview').muted=true;
+    $('cvClearAll').onclick=cvClear;$('cvExportManifest').onclick=cvExport;$('cvGetAssembler').onclick=()=>window.open('https://github.com/'+GITHUB_REPO+'/releases/download/'+APP_VERSION+'/cinema_ffmpeg.zip','_blank','noopener');$('cvPreview').muted=true;
     $('cvFile').onchange=async e=>{const file=e.target.files?.[0],index=cvFileIndex;e.target.value='';if(!file||index<0||index>=6||cvBusy)return;cvBusyUI(true);
       try{await cvImport(index,file,file.name);}catch(err){cvStatus('Клип не добавлен: '+(err.message||err));}finally{cvBusyUI(false);}};
   }
