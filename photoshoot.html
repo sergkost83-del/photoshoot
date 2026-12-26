@@ -422,6 +422,10 @@
 
       <textarea id="charEditorDescInput" rows="3" placeholder="Краткое описание внешности без Markdown..."></textarea>
       <div id="duoEditorBox" class="card hidden" style="padding:10px;background:#0f131d;gap:8px;">
+        <button id="duoSplitBtn" type="button">Разделить одно фото на A | B</button>
+        <input id="duoSplitInput" type="file" accept="image/*" class="hidden" />
+        <label class="muted"><input id="duoSplitOverlap" type="checkbox" checked /> Нахлёст 5% у центра (снимите, если лица стоят вплотную)</label>
+        <div class="muted">A — слева, B — справа. Исходное фото остаётся обложкой. Проверьте половинки перед сохранением.</div>
         <div class="row-2">
           <div style="min-width:0;"><label class="muted">Участник A (слева)</label><div id="duoPickAWrap"></div><input id="duoEditNameA" placeholder="Имя A" style="margin-top:6px;width:100%;" /><button id="duoUploadABtn" type="button" style="margin-top:6px;width:100%;">Своё фото A</button><input id="duoFileAInput" type="file" accept="image/*" class="hidden" /><div class="ref-preview" id="duoEditPreviewA" style="margin-top:6px;"><img id="duoEditImgA" class="hidden" alt="Фото A"><span class="muted">Фото A</span></div><textarea id="duoDescAInput" rows="3" placeholder="Описание A (EN)..." style="margin-top:6px;width:100%;"></textarea></div>
 <div style="min-width:0;"><label class="muted">Участник B (справа)</label><div id="duoPickBWrap"></div><input id="duoEditNameB" placeholder="Имя B" style="margin-top:6px;width:100%;" /><button id="duoUploadBBtn" type="button" style="margin-top:6px;width:100%;">Своё фото B</button><input id="duoFileBInput" type="file" accept="image/*" class="hidden" /><div class="ref-preview" id="duoEditPreviewB" style="margin-top:6px;"><img id="duoEditImgB" class="hidden" alt="Фото B"><span class="muted">Фото B</span></div><textarea id="duoDescBInput" rows="3" placeholder="Описание B (EN)..." style="margin-top:6px;width:100%;"></textarea></div>
@@ -541,7 +545,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.26-26';
+  const APP_VERSION = 'v2026.12.26-27';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
@@ -2138,6 +2142,27 @@
     ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
     ctx.drawImage(img,dx,dy,dw,dh);ctx.restore();
   }
+  async function splitDuoImageToAB(dataUrl,{overlap=.05,maxHeight=1024,thumbHeight=420,quality=.86}={}){
+    const full=await psResolveOriginal(dataUrl);
+    const img=await loadExportImage(full),w=img.naturalWidth,h=img.naturalHeight;
+    if(w<2||h<1)throw new Error('Изображение слишком маленькое или повреждено.');
+    overlap=Math.max(0,Math.min(.2,Number.isFinite(overlap)?overlap:.05));
+    const maxH=Math.max(1,Math.min(4096,Number(maxHeight)||1024));
+    const th=Math.max(1,Math.min(1024,Number(thumbHeight)||420));
+    const crop=(sx,sw,limit,q)=>{
+      const scale=Math.min(1,limit/h,limit/sw),canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(sw*scale));canvas.height=Math.max(1,Math.round(h*scale));
+      const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Canvas недоступен.');
+      ctx.fillStyle='#eeeeee';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(img,sx,0,sw,h,0,0,canvas.width,canvas.height);
+      const jpeg=canvas.toDataURL('image/jpeg',q);canvas.width=canvas.height=1;
+      if(!/^data:image\/jpeg;base64,/i.test(jpeg))throw new Error('Не удалось создать JPEG.');
+      return jpeg;
+    };
+    const leftW=Math.max(1,Math.min(w-1,Math.round(w*(.5+overlap))));
+    const rightStart=Math.max(1,Math.min(w-1,Math.floor(w*(.5-overlap))));
+    return {full,coverThumb:crop(0,w,th,.80),left:crop(0,leftW,maxH,quality),right:crop(rightStart,w-rightStart,maxH,quality)};
+  }
   async function buildDuoCover(urlA,urlB){
     if(!urlA||!urlB||urlA===urlB)throw new Error('Для обложки нужны два разных фото.');
     const [a,b]=await Promise.all([loadExportImage(urlA),loadExportImage(urlB)]);
@@ -2587,7 +2612,7 @@
       setDuoEditorPreview('duoEditImg'+side,'duoEditPreview'+side,d['ref'+side]);
     }
     $('duoCommonDescInput').value=d.commonDesc||'';
-    setDuoEditorPreview('duoCoverImg','duoCoverPreview',d.cover);
+    setDuoEditorPreview('duoCoverImg','duoCoverPreview',d.cover && d.cover===d.coverThumbSource && d.coverThumb ? d.coverThumb : d.cover);
     $('duoEditorStatus').textContent=d.cover?((d.coverVersion===2||d.coverVersion===3)?'Обложка готова. Сохраните дуэт.':'Обложка старого формата. Нажмите «Собрать обложку A|B» и сохраните дуэт.'):'Выберите двух разных персонажей или загрузите два фото.';
     updateDuoDraftSummary();
   }
@@ -2606,7 +2631,7 @@
     // Copy sections and retain all user images. Cover is unique and automatic.
     rec.sections={...rec.sections,refs:[...rec.sections.refs]};
     const coverIndex=prev?rec.sections.refs.findIndex(x=>x.image===prev.image&&['обложка','обложка A|B'].includes(x.hint)):-1;
-    if(coverIndex>=0&&rec.sections.refs[coverIndex].image!==cover){rec.sections.refs[coverIndex]={...rec.sections.refs[coverIndex],image:cover,hint:'обложка A|B'};}
+    if(coverIndex>=0&&rec.sections.refs[coverIndex].image!==cover){if(prev?.duoMeta?.coverVersion===3)rec.sections.refs[coverIndex]={...rec.sections.refs[coverIndex],hint:'Предыдущая обложка'};else rec.sections.refs[coverIndex]={...rec.sections.refs[coverIndex],image:cover,hint:'обложка A|B'};}
     if(!rec.sections.refs.some(x=>x.image===cover))rec.sections.refs.unshift({id:dragId('duo_cover'),image:cover,hint:'обложка A|B'});
     else if(!prev)rec.sections.refs=rec.sections.refs.map(x=>x.image===cover?{...x,hint:'обложка A|B'}:x);
     if(!rec.sections.refs.some(x=>x.image===refA))rec.sections.refs.push({id:dragId('duo_A'),image:refA,hint:'Референс A (LEFT)'});
@@ -2905,6 +2930,23 @@
     $('duoUpload'+side+'Btn').onclick=()=>$('duoFile'+side+'Input').click();
     $('duoFile'+side+'Input').onchange=async()=>{const d=state.duoDraft,input=$('duoFile'+side+'Input'),f=input.files?.[0];if(!d||!f)return;try{const ref=await readRefFile(f);if(state.duoDraft!==d)return;d['ref'+side]=ref;d['char'+side+'Id']='';d['name'+side]='';d['desc'+side]='';d.cover='';renderDuoEditor();}catch(e){alert(e.message);}finally{input.value='';}};
   }
+  $('duoSplitBtn').onclick=()=>$('duoSplitInput').click();
+  $('duoSplitInput').onchange=async()=>{
+    const d=state.duoDraft,input=$('duoSplitInput'),f=input.files?.[0],btn=$('duoSplitBtn');
+    if(!d||!f||btn.disabled){input.value='';return;}
+    if((d.refA||d.refB)&&!confirm('Заменить референсы A и B в черновике дуэта? Сохранённые фото в разделах останутся.')){input.value='';return;}
+    const snapshot={...d},overlap=$('duoSplitOverlap').checked ? .05 : 0;
+    btn.disabled=true;
+    try{
+      const data=await readRefFile(f),parts=await splitDuoImageToAB(data,{overlap});
+      if(state.duoDraft!==d||Object.keys(snapshot).some(k=>snapshot[k]!==d[k]))return;
+      if(parts.left===parts.right)throw new Error('Получились одинаковые половинки. Выберите более подходящее фото.');
+      Object.assign(d,{refA:parts.left,refB:parts.right,charAId:'',charBId:'',descA:'',descB:'',cover:parts.full,coverVersion:3,coverThumbSource:parts.full,coverThumb:parts.coverThumb});
+      renderDuoEditor();
+      $('duoEditorStatus').textContent='Фото разделено. Проверьте A слева и B справа, имена и описания; затем сохраните дуэт.';
+    }catch(e){if(state.duoDraft===d)alert(e.message);}
+    finally{btn.disabled=false;input.value='';}
+  };
   $('duoCommonDescInput').oninput=()=>{const d=state.duoDraft;if(d){d.commonDesc=$('duoCommonDescInput').value;updateDuoDraftSummary();}};
   $('duoDefaultAnchorsBtn').onclick=()=>{if(state.duoDraft){state.duoDraft.commonDesc=DEFAULT_DUO_SHARED_ANCHORS;$('duoCommonDescInput').value=DEFAULT_DUO_SHARED_ANCHORS;updateDuoDraftSummary();}};
   $('duoRebuildCoverBtn').onclick=async()=>{
