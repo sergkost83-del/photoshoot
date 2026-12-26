@@ -541,7 +541,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.26-25';
+  const APP_VERSION = 'v2026.12.26-26';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
@@ -889,6 +889,158 @@
     };
   }
 
+  // V2 stores a small metadata index and separate, immutable ORIGINAL data URLs.
+  // Never delete or overwrite the legacy app_state after migration. No remote transfer.
+  const PS_INDEX='app_index_v2',PS_REF=/^psimg:v2:([0-9a-f]{64}):(\d+):([^:]+)$/;
+  let psMode='legacy',psSaving=Promise.resolve(),psKnownKeys=new Set(),psReadJobs=new Map(),psStorageBlocked=false,psRevision=null;
+  const psRefParts=value=>typeof value==='string'?value.match(PS_REF):null;
+  const psImageKey=hash=>'ps_image_v2:'+hash;
+  const psIsRaw=value=>typeof value==='string'&&/^data:image\//i.test(value);
+  async function psRead(key){
+    const db=await openDB();if(!db)throw Error('Локальное хранилище недоступно.');
+    return new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readonly'),req=tx.objectStore(STORE_NAME).get(key);
+      req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||Error('Не удалось прочитать запись.'));tx.onabort=()=>reject(tx.error||Error('Чтение прервано.'));});
+  }
+  async function psKeys(){
+    const db=await openDB();if(!db)throw Error('Локальное хранилище недоступно.');
+    return new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readonly'),req=tx.objectStore(STORE_NAME).getAllKeys();
+      req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||Error('Не удалось проверить записи.'));tx.onabort=()=>reject(tx.error||Error('Чтение прервано.'));});
+  }
+  async function psWrite(key,value){
+    const db=await openDB();if(!db)throw Error('Локальное хранилище недоступно.');
+    return new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readwrite');
+      tx.oncomplete=()=>resolve(true);tx.onabort=tx.onerror=()=>reject(tx.error||Error('Запись не сохранилась. Проверьте свободное место.'));
+      try{tx.objectStore(STORE_NAME).put(value,key);}catch(error){try{tx.abort();}catch{}reject(error);}});
+  }
+  async function psCommitIndex(index,expected){
+    const db=await openDB();if(!db)throw Error('Локальное хранилище недоступно.');
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE_NAME,'readwrite'),store=tx.objectStore(STORE_NAME),get=store.get(PS_INDEX);let conflict=false;
+      tx.oncomplete=()=>resolve(true);tx.onabort=tx.onerror=()=>reject(conflict?Error('База изменена в другом окне. Скачайте резервную копию и закройте дублирующие окна.'):tx.error||Error('Не удалось сохранить индекс.'));
+      get.onsuccess=()=>{if((get.result?.revision??null)!==expected){conflict=true;tx.abort();return;}try{store.put(index,PS_INDEX);}catch(error){try{tx.abort();}catch{}reject(error);}};
+    });
+  }
+  function psImageSignature(src){
+    const p=psRefParts(src);return p?[Number(p[2]),decodeURIComponent(p[3])]:[src.length,src.slice(-64)];
+  }
+  async function psResolveOriginal(src){
+    const p=psRefParts(src);if(!p)return src;
+    const key=psImageKey(p[1]);let job=psReadJobs.get(key);
+    if(!job){job=psRead(key);psReadJobs.set(key,job);}
+    try{
+      const data=await job;
+      if(!psIsRaw(data)||data.length!==Number(p[2])||data.slice(-64)!==decodeURIComponent(p[3]))throw Error('Оригинал не найден или повреждён. Сохраните резервную копию и проверьте хранилище.');
+      return data;
+    }finally{if(psReadJobs.get(key)===job)psReadJobs.delete(key);}
+  }
+  const psDisplayRefs=new WeakMap();
+  function psSetImage(img,src){
+    if(psDisplayRefs.get(img)===src)return;
+    psDisplayRefs.set(img,src);
+    if(!src){img.removeAttribute('src');return;}
+    if(!psRefParts(src)){img.src=src;return;}
+    img.removeAttribute('src');
+    psResolveOriginal(src).then(raw=>{if(psDisplayRefs.get(img)===src)img.src=raw;}).catch(error=>{if(psDisplayRefs.get(img)===src){img.alt='Оригинал недоступен';img.title=error.message;}});
+  }
+  function psClone(value){
+    if(Array.isArray(value))return value.map(psClone);
+    if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,psClone(v)]));
+    return value;
+  }
+  function psCollect(value,raws,refs){
+    if(psRefParts(value)){refs.add(value);return;}
+    if(psIsRaw(value)){raws.add(value);return;}
+    if(value&&typeof value==='object')for(const v of Object.values(value))psCollect(v,raws,refs);
+  }
+  function psReplaced(value,table){
+    if(typeof value==='string'&&table.has(value))return table.get(value);
+    if(Array.isArray(value))return value.map(v=>psReplaced(v,table));
+    if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,psReplaced(v,table)]));
+    return value;
+  }
+  function psReplaceLive(value,table,seen=new WeakSet()){
+    if(!value||typeof value!=='object'||seen.has(value))return;seen.add(value);
+    for(const k of Object.keys(value)){
+      const v=value[k];if(typeof v==='string'&&table.has(v))value[k]=table.get(v);
+      else if(v&&typeof v==='object')psReplaceLive(v,table,seen);
+    }
+  }
+  async function psHash(src){
+    if(!crypto?.subtle)throw Error('SHA-256 недоступен. Используйте Chrome или Edge.');
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(src));
+    return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  function psValidateIndex(index,keys){
+    if(index?.schema!==2||typeof index.revision!=='string'||!index.state||typeof index.state!=='object'||!Array.isArray(index.state.library)||!Array.isArray(index.state.characters)||!Array.isArray(index.state.slots))throw Error('Индекс фотографий повреждён.');
+    const raws=new Set(),refs=new Set();psCollect(index.state,raws,refs);
+    if(raws.size||refs.size!==index.imageCount)throw Error('Индекс фотографий не прошёл проверку.');
+    for(const token of refs){if(!keys.has(psImageKey(psRefParts(token)[1])))throw Error('В индексе не хватает оригинала. Старая база сохранена.');}
+    return index.state;
+  }
+  async function psPack(snapshot,progress=null){
+    const raws=new Set(),refs=new Set(),table=new Map();psCollect(snapshot,raws,refs);
+    let done=0;
+    for(const src of raws){
+      if(progress)progress(done,raws.size);
+      const hash=await psHash(src),key=psImageKey(hash);
+      const token='psimg:v2:'+hash+':'+src.length+':'+encodeURIComponent(src.slice(-64));
+      if(!psKnownKeys.has(key)){
+        await psWrite(key,src);
+        const checked=await psRead(key);if(checked!==src)throw Error('Оригинал не прошёл контроль записи.');
+        psKnownKeys.add(key);
+      }else if(!refs.has(token)&&await psRead(key)!==src)throw Error('Конфликт или повреждение оригинала.');
+      table.set(src,token);refs.add(token);done++;
+      await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    const packed=psReplaced(snapshot,table),index={schema:2,revision:Date.now()+'-'+Math.random().toString(36).slice(2),imageCount:refs.size,state:packed,savedAt:new Date().toISOString()};
+    const keys=new Set(await psKeys());psValidateIndex(index,keys);
+    await psCommitIndex(index,psRevision);
+    const verified=await psRead(PS_INDEX);
+    psValidateIndex(verified,psKnownKeys);
+    if(JSON.stringify(verified)!==JSON.stringify(index))throw Error('Индекс не прошёл контроль записи.');
+    psRevision=verified.revision;psKnownKeys=keys;
+    if(progress)progress(done,raws.size);
+    return {snapshot:verified.state,table};
+  }
+  async function psUnpack(snapshot,progress=null){
+    const raws=new Set(),refs=new Set(),table=new Map();psCollect(snapshot,raws,refs);
+    let done=0;
+    for(const token of refs){if(progress)progress(done,refs.size);table.set(token,await psResolveOriginal(token));done++;await new Promise(resolve=>setTimeout(resolve,0));}
+    return psReplaced(snapshot,table);
+  }
+  let psLoadingNode=null,psInert=[],psWriteWarning=null;
+  function psShowWriteWarning(error){
+    if(!psWriteWarning){psWriteWarning=document.createElement('div');psWriteWarning.setAttribute('role','alert');Object.assign(psWriteWarning.style,{position:'fixed',bottom:'8px',left:'12px',right:'12px',zIndex:'120',background:'#7f1d1d',color:'#fff',padding:'12px',borderRadius:'8px'});document.body.append(psWriteWarning);}
+    psWriteWarning.textContent='Не удалось сохранить новые изменения. Не закрывайте окно, скачайте JSON-бэкап. '+error.message;
+  }
+  function psClearWriteWarning(){psWriteWarning?.remove();psWriteWarning=null;}
+  function psLoading(text){
+    if(!psLoadingNode){
+      psLoadingNode=document.createElement('div');psLoadingNode.setAttribute('role','status');
+      Object.assign(psLoadingNode.style,{position:'fixed',inset:'0',zIndex:'10000',background:'#10131c',display:'flex',alignItems:'center',justifyContent:'center',textAlign:'center',whiteSpace:'pre-line',padding:'32px',fontSize:'18px',color:'#f4f4f8'});
+      for(const node of Array.from(document.body.children)){if(node.tagName==='SCRIPT')continue;psInert.push([node,node.inert]);node.inert=true;}
+      document.body.append(psLoadingNode);
+    }psLoadingNode.textContent=text;
+  }
+  function psLoaded(){psLoadingNode?.remove();psLoadingNode=null;for(const [node,prior] of psInert)node.inert=prior;psInert=[];}
+  async function psLoadSnapshot(){
+    const keys=new Set(await psKeys()),index=keys.has(PS_INDEX)?await psRead(PS_INDEX):null;psKnownKeys=keys;
+    if(keys.has(PS_INDEX)){
+      const snapshot=psValidateIndex(index,keys);psRevision=index.revision;psMode='split';return snapshot;
+    }
+    const old=await psRead('app_state');
+    if(!old){psMode='split';return null;}
+    if(!confirm('Фотошут: ускорить локальную базу?\n\nРазово перенесём оригиналы в отдельные записи и проверим каждую. Старая база останется нетронутой. Закройте другие окна Фотошут. Это может занять несколько минут; не закрывайте это окно. После переноса старые версии будут видеть резервную копию на момент переноса.\n\nОК — начать. Отмена — открыть старое хранилище без изменений.'))return old;
+    try{
+      const result=await psPack(psClone(old),(done,total)=>psLoading('Подготовка локальной базы: '+done+' / '+total+' оригиналов\nСтарая база остаётся на месте.'));
+      psMode='split';return result.snapshot;
+    }catch(error){
+      // A committed but unreadable index must never be replaced by an older snapshot.
+      const currentKeys=new Set(await psKeys());
+      if(currentKeys.has(PS_INDEX))throw error;
+      psMode='legacy';alert('Не удалось завершить перенос: '+error.message+'\nСтарая база сохранена, открываем её без изменений.');return old;
+    }
+  }
   // Debounce only text edits; frames, imports, pending jobs and explicit saves still commit immediately.
   let appTextSaveTimer=null;
   function scheduleAppTextSave(){
@@ -905,7 +1057,7 @@
   window.addEventListener('pagehide',flushAppTextSave);
   async function persistAppState() {
     if(appTextSaveTimer!==null){clearTimeout(appTextSaveTimer);appTextSaveTimer=null;}
-    return await idbSet('app_state', {
+    const snapshot={
       activePresetId: state.activePresetId,
       charDesc: state.charDesc,
       charDescRu: state.charDescRu,
@@ -922,10 +1074,15 @@
       activeCharSection: state.activeCharSection,
       library: state.library,
       characters: state.characters
-    });
+    };
+    if(psStorageBlocked)return false;
+    if(psMode!=='split')return await idbSet('app_state',snapshot);
+    const copy=psClone(snapshot);
+    const op=psSaving.catch(()=>{}).then(async()=>{try{const result=await psPack(copy);for(const key of Object.keys(copy)){const v=state[key];if(typeof v==='string'&&result.table.has(v))state[key]=result.table.get(v);else psReplaceLive(v,result.table);}psReplaceLive(state.duoDraft,result.table);psClearWriteWarning();return true;}catch(error){console.warn('Photo storage:',error);psShowWriteWarning(error);return false;}});
+    psSaving=op;return await op;
   }
   async function loadAppState() {
-    const snap = await idbGet('app_state');
+    const snap = await psLoadSnapshot();
     if (!snap) return;
     if (snap.activePresetId && PRESETS.some(p => p.id === snap.activePresetId)) state.activePresetId = snap.activePresetId;
     state.charDesc = snap.charDesc || '';
@@ -970,13 +1127,14 @@
     thumbOriginal.set(img,src);
     const cached=thumbCache.get(src);
     if(cached){
-      thumbCache.delete(src);thumbCache.set(src,cached);img.src=cached;return;
+      thumbCache.delete(src);thumbCache.set(src,cached);psSetImage(img,cached);return;
     }
     img.dataset.thumbPending='1';
     if(thumbObserver)thumbObserver.observe(img);
     else queueCardThumb(img);
   }
-  function loadThumbSource(src){
+  async function loadThumbSource(src){
+    src=await psResolveOriginal(src);
     return new Promise((resolve,reject)=>{
       const im=new Image();
       const timer=setTimeout(()=>{im.onload=im.onerror=null;im.removeAttribute('src');reject(new Error('Preview timeout'));},8000);
@@ -995,13 +1153,14 @@
     if(!img){thumbRunning=false;return;}
     if(img.isConnected){
       const src=thumbOriginal.get(img);
-      let thumb=thumbCache.get(src);
+      let thumb=thumbCache.get(src);const ref=psRefParts(src),diskKey=ref?'ps_thumb_v2:'+ref[1]:null;
+      if(!thumb&&diskKey&&psKnownKeys.has(diskKey)){try{const saved=await psRead(diskKey);if(typeof saved==='string'&&/^data:image\/jpeg;base64,/i.test(saved))thumb=saved;}catch{}}
       if(!thumb){
         try{
           const source=await loadThumbSource(src);
           if(!source.naturalWidth||!source.naturalHeight)throw new Error('Empty image');
           const scale=Math.min(1,480/Math.max(source.naturalWidth,source.naturalHeight));
-          if(scale===1)thumb=src;
+          if(scale===1&&!psRefParts(src))thumb=src;
           else{
             const c=document.createElement('canvas');
             c.width=Math.max(1,Math.round(source.naturalWidth*scale));
@@ -1009,15 +1168,18 @@
             const ctx=c.getContext('2d');ctx.fillStyle='#0c0f17';ctx.fillRect(0,0,c.width,c.height);
             ctx.drawImage(source,0,0,c.width,c.height);thumb=c.toDataURL('image/jpeg',.82);
             c.width=c.height=1;
-          }
-          const size=src.length+thumb.length;
-          if(size<=96*1024*1024){
-            thumbCache.set(src,thumb);thumbCacheChars+=size;
-            while(thumbCache.size>180||thumbCacheChars>96*1024*1024){const key=thumbCache.keys().next().value;thumbCacheChars-=key.length+thumbCache.get(key).length;thumbCache.delete(key);}
+            if(diskKey)psWrite(diskKey,thumb).then(()=>psKnownKeys.add(diskKey)).catch(()=>{});
           }
         }catch{thumb=src;}
       }
-      if(img.isConnected&&thumbOriginal.get(img)===src){img.src=thumb;delete img.dataset.thumbPending;}
+      if(thumb&&!psRefParts(thumb)&&!thumbCache.has(src)){
+        const size=src.length+thumb.length;
+        if(size<=96*1024*1024){
+          thumbCache.set(src,thumb);thumbCacheChars+=size;
+          while(thumbCache.size>180||thumbCacheChars>96*1024*1024){const key=thumbCache.keys().next().value;thumbCacheChars-=key.length+thumbCache.get(key).length;thumbCache.delete(key);}
+        }
+      }
+      if(img.isConnected&&thumbOriginal.get(img)===src){psSetImage(img,thumb);delete img.dataset.thumbPending;}
     }
     delete img.dataset.thumbQueued;
     setTimeout(drainCardThumbs,0);
@@ -1160,8 +1322,8 @@
     const b=$('refBPreview'),existing=b.querySelector('img');
     b.querySelector('span')?.classList.toggle('hidden',Boolean(state.refDataUrlB));
     if(!isDuo||!state.refDataUrlB){existing?.remove();}
-    else if(existing?.getAttribute('src')!==state.refDataUrlB){
-      existing?.remove();const img=document.createElement('img');img.decoding='async';img.src=state.refDataUrlB;img.alt='Референс B';b.appendChild(img);
+    else if(!existing||psDisplayRefs.get(existing)!==state.refDataUrlB){
+      existing?.remove();const img=document.createElement('img');img.decoding='async';psSetImage(img,state.refDataUrlB);img.alt='Референс B';b.appendChild(img);
     }
   }
   function renderRefPreview() {
@@ -1172,8 +1334,8 @@
     pinLayer.innerHTML = '';
     wrap.querySelector('.ref-empty')?.classList.toggle('hidden',Boolean(state.refDataUrl));
     if(!state.refDataUrl)existing?.remove();
-    else if(existing?.getAttribute('src')!==state.refDataUrl){
-      existing?.remove();const img=document.createElement('img');img.decoding='async';img.src=state.refDataUrl;wrap.insertBefore(img,pinLayer);
+    else if(!existing||psDisplayRefs.get(existing)!==state.refDataUrl){
+      existing?.remove();const img=document.createElement('img');img.decoding='async';psSetImage(img,state.refDataUrl);wrap.insertBefore(img,pinLayer);
     }
     if (currentPreset().calibration) {
       state.pins.forEach((pt, idx) => {
@@ -1189,14 +1351,14 @@
   function makeCharPicker(selectedId, onChange, soloOnly=false, filter=null) {
     const wrap = document.createElement('div');
     wrap.className = 'char-picker';
-    const avatar = document.createElement('img');
+    let avatar = document.createElement('img');
     const ch = findChar(selectedId);
-    avatar.src = ch?.image || EMPTY_AVATAR;
+    makeCardThumb(avatar,ch?.image||EMPTY_AVATAR);
     const sel = document.createElement('select');
     sel.innerHTML = `<option value="">Без персонажа</option>` + state.characters.filter(c=>(!soloOnly||c.kind!=='duo')&&(!filter||filter(c))).map(c => `<option value="${escapeHtml(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
     sel.onchange = () => {
       const cur = findChar(sel.value);
-      avatar.src = cur?.image || EMPTY_AVATAR;
+      const next=document.createElement('img');thumbObserver?.unobserve(avatar);makeCardThumb(next,cur?.image||EMPTY_AVATAR);avatar.replaceWith(next);avatar=next;
       onChange(sel.value);
     };
     wrap.append(avatar, sel);
@@ -1433,7 +1595,7 @@
   let frameHoverSource=null,frameHoverTimer=null,frameHoverPortal=null;
   function hideFrameHover(){
     clearTimeout(frameHoverTimer);frameHoverTimer=null;frameHoverSource=null;
-    if(frameHoverPortal){frameHoverPortal.hidden=true;frameHoverPortal.firstElementChild.removeAttribute('src');}
+    if(frameHoverPortal){frameHoverPortal.hidden=true;psSetImage(frameHoverPortal.firstElementChild,'');}
   }
   function showFrameHover(img){
     if(frameHoverSource!==img||!img.isConnected||!img.naturalWidth||img.dataset.thumbPending||document.querySelector('.menu-popover.open')||$('lightboxModal').classList.contains('open'))return;
@@ -1450,7 +1612,7 @@
     x=Math.max(12,Math.min(vw-w-12,x));
     const y=Math.max(12,Math.min(vh-h-12,rect.top+(rect.height-h)/2));
     Object.assign(frameHoverPortal.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
-    frameHoverPortal.firstElementChild.src=thumbOriginal.get(img)||img.currentSrc||img.src;frameHoverPortal.hidden=false;
+    psSetImage(frameHoverPortal.firstElementChild,thumbOriginal.get(img)||img.currentSrc||img.src);frameHoverPortal.hidden=false;
   }
   document.addEventListener('pointerover',e=>{
     if(e.pointerType!=='mouse'||!window.matchMedia('(hover: hover) and (pointer: fine)').matches)return;
@@ -1601,7 +1763,7 @@
       const frame=resolveFrame(payload),meta=frame?.meta||fallback,owner=frame&&frameOwner(frame);
       if(meta.prompt||meta.presetName){const info=document.createElement('div');info.className='muted';info.textContent=[meta.presetName,meta.slotTitle||meta.title,meta.provider,meta.createdAt?new Date(meta.createdAt).toLocaleString('ru-RU'):''].filter(Boolean).join(' · ');pop.appendChild(info);if(meta.prompt)add(pop,'Копировать промпт',()=>copyFrameInfo(meta,true));add(pop,'Копировать инфо',()=>copyFrameInfo(meta));}
       if(frame){
-        if(meta.presetId==='balloon_fountain'||payload.kind==='slot'&&currentPreset().id==='balloon_fountain')add(pop,'Скачать JPEG · '+state.fountainOutputSize.replace('x','×'),async()=>{const size=state.fountainOutputSize,out=meta.fountain?.outputSize===size&&meta.fountain?.fileFormat==='jpeg'?frame.image:await fitFountainPhoto(frame.image,size);downloadDataUrl(out,cardDownloadName(frame,payload).replace(/\.png$/i,'.jpg'));});
+        if(meta.presetId==='balloon_fountain'||payload.kind==='slot'&&currentPreset().id==='balloon_fountain')add(pop,'Скачать JPEG · '+state.fountainOutputSize.replace('x','×'),async()=>{const size=state.fountainOutputSize,out=meta.fountain?.outputSize===size&&meta.fountain?.fileFormat==='jpeg'?frame.image:await fitFountainPhoto(frame.image,size);await downloadDataUrl(out,cardDownloadName(frame,payload).replace(/\.png$/i,'.jpg'));});
         add(pop,'Скачать PNG',()=>downloadFramePng(frame,payload));
         if(payload.kind!=='character'){
           const assign=group('Закрепить за персонажем');
@@ -1708,7 +1870,7 @@
     });
   }
 
-  async function dataUrlToBlob(dataUrl) { return (await fetch(dataUrl)).blob(); }
+  async function dataUrlToBlob(dataUrl) { return (await fetch(await psResolveOriginal(dataUrl))).blob(); }
   function sizeToAspectRatio(size) { return size === '1536x1024' ? '3:2' : size === '1024x1536' ? '2:3' : '1:1'; }
 
   async function resolveCharacterDescription(preset, charId, deferSave=false) {
@@ -1929,7 +2091,7 @@
     const model = prov === 'nano_banana_3' ? PROVIDERS.nano_banana_3.model : PROVIDERS.grok_imagine_2.model;
     const payload = { model, prompt, aspect_ratio: sizeToAspectRatio(size) };
     if (prov === 'nano_banana_3') payload.resolution = '2K';
-    if (referenceDataUrl) payload.image = referenceDataUrl;
+    if (referenceDataUrl) payload.image = Array.isArray(referenceDataUrl)?await Promise.all(referenceDataUrl.map(psResolveOriginal)):await psResolveOriginal(referenceDataUrl);
     const res = await imageFetch(`${root}/images/edits`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -2108,8 +2270,7 @@
 
   async function cropPinsToSlots() {
     if (!state.refDataUrl) return alert('Сначала загрузите фото референса.');
-    const img = new Image(); img.src = state.refDataUrl;
-    await new Promise((r, j) => { img.onload = r; img.onerror = j; });
+    const img=await loadExportImage(state.refDataUrl);
     const size = 1024, rad = Math.min(img.width, img.height) * 0.22;
     const p = currentPreset();
     for(let i=0;i<state.pins.length;i++){
@@ -2125,7 +2286,7 @@
     renderResultsGrid(); await persistAppState();
   }
 
-  function downloadDataUrl(url, filename) { const a = document.createElement('a'); a.href = url; a.download = filename; a.click(); }
+  function downloadDataUrl(url, filename) { if(psRefParts(url))return psResolveOriginal(url).then(raw=>downloadDataUrl(raw,filename));const a = document.createElement('a'); a.href = url; a.download = filename; a.click(); }
   const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; } return t; })();
   function crc32(bytes) { let c = -1; for (let i = 0; i < bytes.length; i++) c = (c >>> 8) ^ CRC_TABLE[(c ^ bytes[i]) & 0xff]; return (c ^ -1) >>> 0; }
 
@@ -2139,7 +2300,7 @@
     return pairs[0]||currentDuoPair();
   }
   function duoFolderName(pair,num) {const title=pair.duoTitle?.trim();const standard=pair.nameA+' + '+pair.nameB;const prefix=title&&title!==standard?safeFilePart(title).replace(/\s+/g,'_'):safeFilePart(pair.nameA).replace(/\s+/g,'_')+'_и_'+safeFilePart(pair.nameB).replace(/\s+/g,'_');return prefix+'_Вдвоём_'+num;}
-  function duoSeriesSignature(slots,pair) {return JSON.stringify([pair.nameA,pair.nameB,...(pair.duoId?[pair.duoId,pair.duoTitle]:[]),...slots.map(s=>s?.image?[s.meta?.libraryId||s.meta?.createdAt||'',s.image.length,s.image.slice(-64)]:null)]);}
+  function duoSeriesSignature(slots,pair) {return JSON.stringify([pair.nameA,pair.nameB,...(pair.duoId?[pair.duoId,pair.duoTitle]:[]),...slots.map(s=>s?.image?[s.meta?.libraryId||s.meta?.createdAt||'',...psImageSignature(s.image)]:null)]);}
   function duoContactNumber(slots,pair) {const signature=duoSeriesSignature(slots,pair);return state.lastDuoExport?.signature===signature?state.lastDuoExport.number:state.exportCounter+1;}
   function getSeriesCharacterName(slots = state.slots, preset = currentPreset()) {
     if(preset.isWardrobe)return wdExportName();
@@ -2149,7 +2310,8 @@
     if (ids.length > 1) return 'Несколько персонажей';
     return findChar(ids[0] || state.activeCharId)?.name || 'Без персонажа';
   }
-  function loadExportImage(src) {
+  async function loadExportImage(src) {
+    src=await psResolveOriginal(src);
     return new Promise((resolve,reject) => {
       const img = new Image();
       const timer = setTimeout(() => reject(new Error('Таймаут загрузки кадра')), 15000);
@@ -2397,7 +2559,7 @@
   function duoDefaultName(a,b){return (a||'Персонаж A')+' + '+(b||'Персонаж B');}
   function draftCombined(d){return [d.descA?'LEFT: '+cleanDesc(d.descA):'',d.descB?'RIGHT: '+cleanDesc(d.descB):'','SHARED: '+getDuoSharedAnchors(d)].filter(Boolean).join(' | ');}
   function setDuoEditorPreview(imgId,boxId,src){
-    const img=$(imgId),box=$(boxId);img.classList.toggle('hidden',!src);if(src)img.src=src;else img.removeAttribute('src');box.querySelector('span')?.classList.toggle('hidden',Boolean(src));
+    const img=$(imgId),box=$(boxId);img.classList.toggle('hidden',!src);psSetImage(img,src||'');box.querySelector('span')?.classList.toggle('hidden',Boolean(src));
   }
   function updateDuoDraftSummary(){
     const d=state.duoDraft;if(!d)return;
@@ -2554,6 +2716,7 @@
     }
     const prev = btn.textContent; btn.disabled = true; btn.textContent = 'Описание...';
     try {
+      dataUrl=await psResolveOriginal(dataUrl);
       const res = await fetch(`${state.auth.openaiBaseUrl}/chat/completions`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${state.auth.openaiKey}`, 'Content-Type': 'application/json' },
@@ -2573,7 +2736,7 @@
     }
   }
 
-  function openLightbox(title, src) { hideFrameHover(); $('lightboxTitle').textContent = title; $('lightboxImg').src = src; $('lightboxModal').classList.add('open'); }
+  function openLightbox(title, src) { hideFrameHover(); $('lightboxTitle').textContent = title; psSetImage($('lightboxImg'),src); $('lightboxModal').classList.add('open'); }
   function switchTab(tab) {
     closeFrameMenus();
     if(tab!=='wardrobe'&&!$('wdDrawer').classList.contains('hidden'))wdOpenDrawer(false);
@@ -2720,7 +2883,7 @@
     state.library.forEach(x => { if (state.selectedLibIds.includes(x.id)) attachItemToCharacter(x, cid); });
     renderLibrary(); renderCharactersList(); renderCharEditor(); await persistAppState();
   };
-  $('bulkDownloadBtn').onclick = () => { state.library.filter(x => state.selectedLibIds.includes(x.id)).forEach(x => downloadDataUrl(x.image, `${x.id}.png`)); };
+  $('bulkDownloadBtn').onclick=async()=>{try{for(const x of state.library.filter(x=>state.selectedLibIds.includes(x.id)))await downloadDataUrl(x.image,x.id+'.png');}catch(e){alert(e.message);}};
   $('bulkDeleteBtn').onclick = async () => {
     state.library = state.library.filter(x => !state.selectedLibIds.includes(x.id));
     state.selectedLibIds = []; renderLibrary(); await persistAppState();
@@ -2819,9 +2982,13 @@
     renderCharactersList(); renderCharEditor(); await persistAppState();
   };
 
-  $('exportJsonBtn').onclick = () => {
-    const blob = new Blob([JSON.stringify({ version: APP_VERSION, fountainSettings:fountainSettings(), activePresetId: state.activePresetId, charDesc: state.charDesc, charDescRu: state.charDescRu, charDescRuSource: state.charDescRuSource, exportCounter: state.exportCounter, autoCharDesc: state.autoCharDesc, pins: state.pins, slots: state.slots, refDataUrl: state.refDataUrl, refDataUrlB: state.refDataUrlB, duoCharIdA: state.duoCharIdA, charBId: state.charBId, duoNameA: state.duoNameA, duoNameB: state.duoNameB, charDescB: state.charDescB, lastDuoExport: state.lastDuoExport, studioDuoId:state.studioDuoId,duoCommonDesc:state.duoCommonDesc, activeCharId: state.activeCharId, activeCharSection: state.activeCharSection, library: state.library, characters: state.characters }, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob); downloadDataUrl(url, `photoshoot_backup_${Date.now()}.json`); setTimeout(() => URL.revokeObjectURL(url), 3000);
+  $('exportJsonBtn').onclick = async () => {
+    const btn=$('exportJsonBtn'),label=btn.textContent;btn.disabled=true;btn.textContent='Подготовка бэкапа…';
+    try{const snapshot=psClone({ version: APP_VERSION, fountainSettings:fountainSettings(), activePresetId: state.activePresetId, charDesc: state.charDesc, charDescRu: state.charDescRu, charDescRuSource: state.charDescRuSource, exportCounter: state.exportCounter, autoCharDesc: state.autoCharDesc, pins: state.pins, slots: state.slots, refDataUrl: state.refDataUrl, refDataUrlB: state.refDataUrlB, duoCharIdA: state.duoCharIdA, charBId: state.charBId, duoNameA: state.duoNameA, duoNameB: state.duoNameB, charDescB: state.charDescB, lastDuoExport: state.lastDuoExport, studioDuoId:state.studioDuoId,duoCommonDesc:state.duoCommonDesc, activeCharId: state.activeCharId, activeCharSection: state.activeCharSection, library: state.library, characters: state.characters });
+    const restored=await psUnpack(snapshot,(done,total)=>{btn.textContent='Бэкап '+done+'/'+total;});
+    const blob=new Blob([JSON.stringify(restored,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);downloadDataUrl(url,'photoshoot_backup_'+Date.now()+'.json');setTimeout(()=>URL.revokeObjectURL(url),3000);
+    }catch(error){alert('Не удалось создать полный бэкап: '+error.message);}finally{btn.disabled=false;btn.textContent=label;}
   };
   $('importJsonBtn').onclick = () => $('importJsonInput').click();
   $('importJsonInput').onchange = () => {
@@ -2848,13 +3015,13 @@
         if (CHAR_SECTIONS.includes(d.activeCharSection)) state.activeCharSection = d.activeCharSection;
         $('charDescInput').value = state.charDesc; syncDescriptionTranslation();
         renderPresets(); renderStudioMeta(); renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
-        await persistAppState(); alert('Бэкап импортирован.');
+        if(!await persistAppState())throw Error('Не удалось сохранить импорт. Исходный файл не изменён.'); alert('Бэкап импортирован.');
       } catch (e) { alert('Ошибка чтения JSON: ' + e.message); }
     };
     rd.readAsText(f);
   };
   $('checkUpdateBtn').onclick = () => checkUpdates(false);
-  function closeLightbox(){$('lightboxModal').classList.remove('open');$('lightboxImg').removeAttribute('src');}
+  function closeLightbox(){$('lightboxModal').classList.remove('open');psSetImage($('lightboxImg'),'');}
   $('closeLightboxBtn').onclick=closeLightbox;
   $('lightboxModal').onclick=e=>{if(e.target===$('lightboxModal'))closeLightbox();};
 
@@ -3006,7 +3173,7 @@
     for(const ch of state.characters.filter(c=>c.kind!=='duo'))select.appendChild(new Option(ch.name,ch.id));
     select.value=before;
     const box=$('wdPersonPreview');box.replaceChildren();
-    if(wd.person){const im=new Image();im.src=wd.person;im.alt=wd.personName||'Фото персонажа';box.append(im);}
+    if(wd.person){const im=new Image();psSetImage(im,wd.person);im.alt=wd.personName||'Фото персонажа';box.append(im);}
     else{const span=document.createElement('span');span.className='muted';span.textContent='Перетащите фото персонажа сюда';box.append(span);}
     wdRenderDuoUI();
   }
@@ -3025,7 +3192,7 @@
       for(const ch of state.characters.filter(c=>c.kind!=='duo'))sel.appendChild(new Option(ch.name,ch.id));
       sel.value=member.personId;
       const prev=$('wdPreview'+side);prev.replaceChildren();
-      if(member.refDataUrl){const im=new Image();im.src=member.refDataUrl;im.alt=member.name||'Персонаж '+side;prev.append(im);}
+      if(member.refDataUrl){const im=new Image();psSetImage(im,member.refDataUrl);im.alt=member.name||'Персонаж '+side;prev.append(im);}
       else{const span=document.createElement('span');span.className='muted';span.textContent='Фото '+side+' · перетащите или загрузите';prev.append(span);}
       $('wdName'+side).textContent=member.name||'Персонаж '+side;
     }
@@ -3045,7 +3212,7 @@
   }
   async function wdSetDuoSide(side,src,id='',name=''){
     wdEnsureReady();if(wdIsBusy())throw new Error('Дождитесь окончания операции.');
-    const m=wdDuoSide(side);m.refDataUrl=src||null;m.personId=id||'';m.name=name||'';wd.duo.duoCharId='';wd.duo.activeTarget=side;
+    const m=wdDuoSide(side);m.refDataUrl=src?await psResolveOriginal(src):null;m.personId=id||'';m.name=name||'';wd.duo.duoCharId='';wd.duo.activeTarget=side;
     await wdSave();wdRenderDuoUI();await wdRenderOutfit();wdRenderCatalog();
   }
   async function wdSetDuoFile(side,f){
@@ -3057,12 +3224,12 @@
     wdEnsureReady();if(wdIsBusy())throw new Error('Дождитесь окончания операции.');
     if(!id){wd.duo.duoCharId='';await wdSave();wdRenderDuoUI();return;}
     const ch=findChar(id),m=ch?.duoMeta;if(ch?.kind!=='duo'||!m)throw new Error('Выберите сохранённый дуэт.');
-    const a=findChar(m.charAId),b=findChar(m.charBId),refA=m.refA||a?.image||a?.sections?.refs?.[0]?.image,refB=m.refB||b?.image||b?.sections?.refs?.[0]?.image;
+    const a=findChar(m.charAId),b=findChar(m.charBId),refA=await psResolveOriginal(m.refA||a?.image||a?.sections?.refs?.[0]?.image),refB=await psResolveOriginal(m.refB||b?.image||b?.sections?.refs?.[0]?.image);
     if(!refA||!refB||refA===refB||m.charAId&&m.charAId===m.charBId)throw new Error('В карточке дуэта нужны два разных исходника A и B.');
     wd.duo.enabled=true;wd.duo.duoCharId=ch.id;wd.duo.personA={...wd.duo.personA,personId:m.charAId||'',name:m.nameA||a?.name||'Персонаж A',refDataUrl:refA};wd.duo.personB={...wd.duo.personB,personId:m.charBId||'',name:m.nameB||b?.name||'Персонаж B',refDataUrl:refB};
     await wdSave();wdRenderPerson();await wdRenderOutfit();wdRenderCatalog();wdRenderResults();
   }
-  async function wdSetPerson(src,id='',name=''){wdEnsureReady();if(wdIsBusy())throw new Error('Дождитесь окончания операции.');wd.person=src;wd.personId=id;wd.personName=name;await wdSave();wdRenderPerson();wdSyncControls();}
+  async function wdSetPerson(src,id='',name=''){wdEnsureReady();if(wdIsBusy())throw new Error('Дождитесь окончания операции.');wd.person=src?await psResolveOriginal(src):null;wd.personId=id;wd.personName=name;await wdSave();wdRenderPerson();wdSyncControls();}
   async function wdSetPersonFile(f){if(!f||!wdMime(f.name)&&!f.type?.startsWith('image/'))throw new Error('Выберите фото персонажа.');if(f.size>30*1024*1024)throw new Error('Фото должно быть до 30 МБ.');await wdLoadBlobImage(f);await wdSetPerson(await wdToData(f),'','Персонаж');}
   function wdRenderOutfitStrip(box,ids,side=null){
     box.replaceChildren();let selected=ids.map(wdFind).filter(Boolean);
@@ -3560,12 +3727,14 @@
 
   wdBind();
   (async function init() {
-    await loadAuth(); await loadAppState(); await loadFountainBackground(); syncAuthInputs();
+    psLoading('Открываю локальную базу Фотошут…');
+    try{await loadAuth(); await loadAppState(); await loadFountainBackground(); syncAuthInputs();
     if (state.activeCharId&&findChar(state.activeCharId)?.kind!=='duo') await resolveCharacterDescription(currentPreset(), state.activeCharId,true);
     $('charDescInput').value = state.charDesc; syncDescriptionTranslation(); $('identityLockChk').checked = state.identityLock; $('antiUncannyChk').checked = state.antiUncanny;
     renderPresets(); renderStudioMeta(); renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
-    wdInit();
+    psLoaded();wdInit();
     checkUpdates(true);
+    }catch(error){psStorageBlocked=true;psLoading('Не удалось открыть хранилище.\n'+error.message+'\nНичего не удалено. Закройте окно и сообщите об ошибке.');}
   })();
 })();
 </script>
