@@ -258,6 +258,25 @@
     .cinema-overlay [hidden] {display:none!important;}
     @media(max-width:850px) {.cinema-body{display:flex;flex-direction:column;overflow:auto}.cinema-sidebar,.cinema-main{overflow:visible;flex:none}.cinema-stage{grid-template-columns:1fr}.cinema-sliders{grid-template-columns:repeat(2,minmax(0,1fr))}.cinema-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
+
+    .cv-panel{border:1px solid #2a3042;border-radius:10px;padding:12px;background:#12151d;display:flex;flex-direction:column;gap:12px}
+    .cv-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .cv-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+    .cv-card{min-width:0;background:#171b26;border:1px solid #34394b;border-radius:8px;padding:9px;display:flex;flex-direction:column;gap:8px}
+    .cv-card.active{border-color:#a78bfa}.cv-card.warn{border-color:#b58128}
+    .cv-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .cv-badge{border-radius:8px;background:#30364a;padding:3px 6px;font-size:11px}
+    .cv-badge[data-status=ready]{background:#164e3c;color:#a7f3d0}.cv-badge[data-status=error]{background:#56232c;color:#fecdd3}
+    .cv-badge[data-status=generating],.cv-badge[data-status=queued]{background:#453478;color:#e9d5ff}
+    .cv-warning{color:#fbbf24;font-size:12px;min-height:1em;overflow-wrap:anywhere}
+    .cv-trim{display:grid;grid-template-columns:1fr 1fr;gap:6px;min-width:0}
+    .cv-trim input{width:100%;box-sizing:border-box;background:#1a1e29;border:1px solid #34394b;color:#eef1f7;border-radius:5px;padding:6px;}
+    .cv-buttons{display:flex;gap:5px;flex-wrap:wrap}.cv-buttons button{padding:5px 8px;font-size:12px}
+    #cvPreview{width:100%;max-height:300px;background:black;border:1px solid #353a48;border-radius:6px;object-fit:contain}
+    #cvStatus{min-height:1em;color:#c4b5fd;overflow-wrap:anywhere}
+    @media(max-width:850px){.cv-slots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:480px){.cv-slots{grid-template-columns:1fr}}
+
   </style>
 </head>
 <body>
@@ -266,7 +285,7 @@
     <div class="topbar-row">
       <div class="brand">
         <span>Фотошут</span>
-        <span class="badge" id="versionBadge">v2026.12.26-28</span>
+        <span class="badge" id="versionBadge">v2026.12.26-29</span>
         <span class="status-dot" id="storageStatus">Сохранено (IDB + LS + WN)</span>
       </div>
       <div class="tabs">
@@ -621,6 +640,23 @@
       </div>
       <div id="cinemaStageNote" class="cinema-muted"></div>
       <div id="cinemaSliders" class="cinema-sliders"></div>
+
+      <section id="cvPanel" class="cv-panel" hidden aria-label="Видео-слоты">
+        <div class="cv-toolbar"><strong>Видео · 6 слотов</strong>
+          <button type="button" class="primary" id="cvGenerateMissing" disabled>Сгенерировать недостающие</button>
+          <button type="button" id="cvRetryFailed" disabled>Повторить упавшие</button>
+          <button type="button" id="cvExportManifest">Экспорт manifest.json</button>
+          <button type="button" id="cvClearAll">Очистить клипы</button>
+        </div>
+        <div id="cvAdapterNote" class="cinema-muted">Видео-API ещё не подключён. Загрузите настоящие клипы вручную. Очередь подготовлена, платных запросов нет.</div>
+        <div id="cvSlots" class="cv-slots"></div>
+        <input type="file" id="cvFile" accept="video/*,.mp4,.webm,.mov,.m4v,.mkv" hidden>
+        <div class="cv-toolbar"><strong id="cvPreviewTitle">Проверка клипа / стыка</strong><button type="button" id="cvStop">Остановить</button></div>
+        <video id="cvPreview" controls playsinline preload="none"></video>
+        <div class="cinema-muted">Проверка стыка: последние 2 секунды выбранного trim и первые 2 секунды следующего. Это предпросмотр, не экспорт фильма.</div>
+        <div id="cvStatus" role="status" aria-live="polite"></div>
+      </section>
+
       <div class="cinema-stage">
         <div class="cinema-preview-box">
           <canvas id="cinemaCanvas" width="640" height="360" aria-label="Предпросмотр раскадровки"></canvas>
@@ -649,7 +685,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.26-28';
+  const APP_VERSION = 'v2026.12.26-29';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
@@ -3891,11 +3927,11 @@
     return {title:'Разборка в салуне: Леся и Крис',ideaRu:'',targetDurationSec:60,durationSec:60,aspectRatio:'16:9',lockTotal:true,
       duoLock:{left:'Lesya',right:'Kris',rule:'Keep exact faces, hair, tattoos and outfits from reference; no face swapping.'},
       styleAnchor:'spaghetti western, dust, harsh sunset light, 35mm film grain, raw skin pores',overlap:true,hasDuo:false,
-      scenes:t.map(([location,actionEn,actionRu],i)=>({index:i,startSec:i*10,endSec:(i+1)*10,durationSec:10,lockedDuration:false,location,actionEn,actionRu,imagePrompt:actionEn,videoPrompt:'Slow cinematic camera move, subtle cloth and dust motion.',transitionNext:'cut',hasFrame:false})),
+      scenes:t.map(([location,actionEn,actionRu],i)=>({index:i,startSec:i*10,endSec:(i+1)*10,durationSec:10,lockedDuration:false,location,actionEn,actionRu,imagePrompt:actionEn,videoPrompt:'Slow cinematic camera move, subtle cloth and dust motion.',transitionNext:'cut',hasFrame:false})).map(s=>ensureVideoSlotFields(s)),
     };
   }
   function cinemaClamp(n,lo,hi){n=Number(n);return Math.max(lo,Math.min(hi,Number.isFinite(n)?Math.round(n):lo));}
-  function cinemaTimes(scenes){let total=0;return {scenes:scenes.map((s,index)=>{const startSec=total;total+=s.durationSec;return {...s,index,startSec,endSec:total};}),durationSec:total};}
+  function cinemaTimes(scenes){let total=0;return {scenes:scenes.map((s,index)=>{const startSec=total;total+=s.durationSec;return ensureVideoSlotFields({...s,index,startSec,endSec:total});}),durationSec:total};}
   function cinemaSum(s){return s.reduce((a,x)=>a+x.durationSec,0);}
   function cinemaSpread(scenes,pool,target){
     let delta=target-cinemaSum(scenes);
@@ -3936,7 +3972,7 @@
     const str=(v,f='',limit=12000)=>typeof v==='string'?v.slice(0,limit):f;
     const scenes=base.scenes.map((s,i)=>{const x=raw.scenes[i]||{};return {...s,durationSec:cinemaClamp(x.durationSec??s.durationSec,2,25),lockedDuration:!!x.lockedDuration,
       location:str(x.location,s.location,500),actionEn:str(x.actionEn,s.actionEn),actionRu:str(x.actionRu,s.actionRu),
-      imagePrompt:str(x.imagePrompt,s.imagePrompt),videoPrompt:str(x.videoPrompt,s.videoPrompt),transitionNext:x.transitionNext==='flash'?'flash':'cut',hasFrame:!!x.hasFrame};});
+      imagePrompt:str(x.imagePrompt,s.imagePrompt),videoPrompt:str(x.videoPrompt,s.videoPrompt),transitionNext:x.transitionNext==='flash'?'flash':'cut',hasFrame:!!x.hasFrame,video:x.video};});
     const v={...base,title:str(raw.title,base.title,200),ideaRu:str(raw.ideaRu),styleAnchor:str(raw.styleAnchor,base.styleAnchor),
       duoLock:{left:str(raw.duoLock?.left,base.duoLock.left,120),right:str(raw.duoLock?.right,base.duoLock.right,120),rule:base.duoLock.rule},
       overlap:raw.overlap!==false,hasDuo:!!raw.hasDuo,lockTotal:false,...cinemaTimes(scenes)};
@@ -4041,10 +4077,10 @@
       else {p.img.removeAttribute('src');p.img.hidden=true;p.empty.hidden=false;}
     });
     const a=cinemaState.scenes[cinemaActiveIndex];$('cinemaActiveTitle').textContent='Слот #'+String(cinemaActiveIndex+1).padStart(2,'0')+' ('+a.startSec+'–'+a.endSec+'s)';
-    cinemaTime=Math.min(cinemaTime,d);cinemaUpdateClock();
+    cinemaTime=Math.min(cinemaTime,d);cinemaUpdateClock();cvRender();
   }
   function cinemaSelect(i){
-    if(!cinemaState)return;cinemaPause();cinemaActiveIndex=i;cinemaTime=cinemaState.scenes[i].startSec;cinemaRenderFields();cinemaRenderTimeline();cinemaRenderPreview();
+    if(!cinemaState)return;cinemaPause();if(cvURLs.size)cvStopPreview();cinemaActiveIndex=i;cinemaTime=cinemaState.scenes[i].startSec;cinemaRenderFields();cinemaRenderTimeline();cinemaRenderPreview();
   }
   function cinemaBuildControls(){
     if(cinemaCards.length)return;
@@ -4054,7 +4090,7 @@
       range.setAttribute('aria-label','Длительность сцены '+(i+1));lock.setAttribute('aria-label','Замок сцены '+(i+1));
       root.addEventListener('click',e=>{if(!e.target.closest('button,input'))cinemaSelect(i);});
       lock.onclick=e=>{e.stopPropagation();cinemaState.scenes[i].lockedDuration=!cinemaState.scenes[i].lockedDuration;scheduleCinemaSave();cinemaRenderTimeline();};
-      range.oninput=()=>{cinemaPause();cinemaState=rebalanceCinemaDurations(cinemaState,i,range.value);cinemaRenderTimeline();cinemaRenderPreview();scheduleCinemaSave();};
+      range.oninput=()=>{cinemaPause();if(cvURLs.size)cvStopPreview();cinemaState=rebalanceCinemaDurations(cinemaState,i,range.value);cinemaRenderTimeline();cinemaRenderPreview();scheduleCinemaSave();};
       $('cinemaSliders').append(root);cinemaCards.push({root,head,duration,lock,range});
       const pill=document.createElement('button');pill.type='button';pill.className='cinema-slot-pill';pill.innerHTML='<img class="cinema-slot-thumb" alt="" hidden><span class="cinema-slot-thumb cinema-muted">нет кадра</span><span></span>';
       const img=pill.querySelector('img'),[empty,label]=pill.querySelectorAll('span');pill.onclick=()=>cinemaSelect(i);
@@ -4064,13 +4100,13 @@
   function cinemaSwitchTab(name){
     cinemaTab=name;
     document.querySelectorAll('[data-cinema-tab]').forEach(x=>{x.classList.toggle('active',x.dataset.cinemaTab===name);x.setAttribute('aria-pressed',String(x.dataset.cinemaTab===name));});
-    $('cinemaStageNote').textContent={script:'Пишите сценарий EN/RU и настраивайте длительности сцен.',frames:'Загрузите ключевой кадр в каждый слот. Слот 0 использует обложку дуэта, пока не загружен отдельный кадр.',video:'Автоматическая генерация и монтаж настоящих видеоклипов будут подключены позже. Сейчас доступны промпты движений и предпросмотр раскадровки.',export:'Готовый видеоэкспорт будет подключён позже. JSON сценария уже можно сохранить.'}[name];
-    $('cinemaFields').hidden=name==='export';$('cinemaFrameFile').parentElement.hidden=name==='video'||name==='export';
+    $('cinemaStageNote').textContent={script:'Пишите сценарий EN/RU и настраивайте длительности сцен.',frames:'Загрузите ключевой кадр в каждый слот. Слот 0 использует обложку дуэта, пока не загружен отдельный кадр.',video:'Загрузите реальные видеоклипы, проверьте длительности, trim и стыки. Автогенерация ждёт API.',export:'Подготовьте manifest.json для склейки и скачайте оригиналы клипов. Видеоэкспорт пока не подключён.'}[name];
+    $('cinemaFields').hidden=name==='export';$('cinemaFrameFile').parentElement.hidden=name==='video'||name==='export';cvTabChanged(name);
   }
   function cinemaSetInputs(){
     $('cinemaIdea').value=cinemaState.ideaRu;$('cinemaNameA').value=cinemaState.duoLock.left;$('cinemaNameB').value=cinemaState.duoLock.right;$('cinemaStyle').value=cinemaState.styleAnchor;$('cinemaOverlap').checked=cinemaState.overlap;
   }
-  function cinemaPromptData(){const {hasDuo,overlap,...rest}=cinemaSnapshot();return {...rest,scenes:rest.scenes.map(({hasFrame,...s})=>s)};}
+  function cinemaPromptData(){const {hasDuo,overlap,...rest}=cinemaSnapshot();return {...rest,scenes:rest.scenes.map(({hasFrame,video,targetDurationSec,...s})=>s)};}
   async function cinemaCopy(text){
     try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);cinemaStatus('Скопировано в буфер.');return;}}catch{}
     const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.left='5%';area.style.top='12%';area.style.width='90%';area.style.height='75%';area.style.zIndex='10001';area.setAttribute('aria-label','Текст промпта');
@@ -4117,8 +4153,8 @@
     finally{cinemaOpening=false;}
   }
   async function closeCinemaEditor(){
-    if(!cinemaOpen)return;if(cinemaBusy){cinemaStatus('Дождитесь сохранения фотографии.');return;}
-    cinemaPause();await cinemaFlushSave();if(cinemaDirty){cinemaStatus('Не удалось сохранить изменения. Повторите закрытие после проверки хранилища.');return;}cinemaOpen=false;cinemaReleaseMedia();
+    if(!cinemaOpen)return;if(cinemaBusy||cvBusy||cvVideoQueue?.activeCount||cvVideoQueue?.pending.size){cinemaStatus('Дождитесь завершения операции.');return;}
+    cinemaPause();await cinemaFlushSave();if(cinemaDirty){cinemaStatus('Не удалось сохранить изменения. Повторите закрытие после проверки хранилища.');return;}cinemaOpen=false;cinemaReleaseMedia();cvClose();
     $('cinemaOverlay').classList.remove('open');$('cinemaOverlay').setAttribute('aria-hidden','true');
     document.querySelector('.app').inert=cinemaPreviousInert;document.body.style.overflow=cinemaPreviousOverflow;$('btnOpenCinema').focus();
   }
@@ -4127,8 +4163,8 @@
     for(const [id,key] of Object.entries(CINEMA_FIELDS))$(id).addEventListener('input',()=>{if(!cinemaState)return;cinemaState.scenes[cinemaActiveIndex][key]=$(id).value;scheduleCinemaSave();if(key==='transitionNext')cinemaRenderTimeline();if(key==='location')cinemaRenderPreview();});
     for(const [id,fn] of Object.entries({cinemaIdea:v=>{cinemaState.ideaRu=v;if(v.trim())cinemaState.title=v.trim().slice(0,60);},cinemaNameA:v=>cinemaState.duoLock.left=v,cinemaNameB:v=>cinemaState.duoLock.right=v,cinemaStyle:v=>cinemaState.styleAnchor=v}))$(id).oninput=()=>{fn($(id).value);scheduleCinemaSave();};
     $('cinemaOverlap').onchange=()=>{cinemaState.overlap=$('cinemaOverlap').checked;scheduleCinemaSave();};
-    $('cinemaLockTotal').onchange=()=>{const next=cinemaLockAll(cinemaState,$('cinemaLockTotal').checked);if(!next){$('cinemaLockTotal').checked=false;cinemaStatus('60s недостижимы с текущими замками. Разблокируйте сцену.');return;}cinemaPause();cinemaState=next;cinemaRenderTimeline();cinemaRenderPreview();scheduleCinemaSave();};
-    $('cinemaResetTiming').onclick=()=>{if(!confirm('Сбросить длительности до 6×10s и снять замки? Тексты и фото останутся.'))return;cinemaPause();cinemaState={...cinemaState,lockTotal:true,...cinemaTimes(cinemaState.scenes.map(s=>({...s,durationSec:10,lockedDuration:false})))};cinemaTime=0;cinemaRenderTimeline();cinemaRenderPreview();scheduleCinemaSave();};
+    $('cinemaLockTotal').onchange=()=>{const next=cinemaLockAll(cinemaState,$('cinemaLockTotal').checked);if(!next){$('cinemaLockTotal').checked=false;cinemaStatus('60s недостижимы с текущими замками. Разблокируйте сцену.');return;}cinemaPause();if(cvURLs.size)cvStopPreview();cinemaState=next;cinemaRenderTimeline();cinemaRenderPreview();scheduleCinemaSave();};
+    $('cinemaResetTiming').onclick=()=>{if(!confirm('Сбросить длительности до 6×10s и снять замки? Тексты и фото останутся.'))return;cinemaPause();if(cvURLs.size)cvStopPreview();cinemaState={...cinemaState,lockTotal:true,...cinemaTimes(cinemaState.scenes.map(s=>({...s,durationSec:10,lockedDuration:false})))};cinemaTime=0;cinemaRenderTimeline();cinemaRenderPreview();scheduleCinemaSave();};
     $('cinemaPlayBtn').onclick=cinemaTogglePlay;$('cinemaSeek').oninput=()=>{cinemaPause();cinemaTime=Number($('cinemaSeek').value);cinemaRenderPreview();};
     $('cinemaDuoFile').onchange=async e=>{try{await cinemaImport(e.target.files?.[0],true);}finally{e.target.value='';}};
     $('cinemaFrameFile').onchange=async e=>{try{await cinemaImport(e.target.files?.[0],false);}finally{e.target.value='';}};
@@ -4138,8 +4174,264 @@
     document.querySelectorAll('[data-cinema-tab]').forEach(x=>x.onclick=()=>cinemaSwitchTab(x.dataset.cinemaTab));
     document.addEventListener('keydown',e=>{if(!cinemaOpen||e.key!=='Escape')return;e.preventDefault();const copied=$('cinemaOverlay').querySelector('textarea[readonly]');if(copied){copied.remove();return;}closeCinemaEditor();});
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(cinemaOpen)cinemaPause();cinemaFlushSave();}});
-    window.addEventListener('pagehide',()=>{cinemaPause();cinemaFlushSave();cinemaReleaseMedia();});
+    window.addEventListener('pagehide',()=>{cinemaPause();cvStopPreview();cinemaFlushSave();cinemaReleaseMedia();});
   }
+
+  // Cinema-video v1: clips and authoritative slot records share one transaction.
+  // Never store video data URLs in the project or localStorage.
+  const CinemaVideoDB={
+    dbName:'CinemaVideoDB_v1',promise:null,
+    open(){
+      if(!this.promise)this.promise=new Promise((resolve,reject)=>{
+        const req=indexedDB.open(this.dbName,2);
+        req.onupgradeneeded=()=>{const db=req.result;for(const name of ['clips','slots'])if(!db.objectStoreNames.contains(name))db.createObjectStore(name);};
+        req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>{db.close();this.promise=null;};resolve(db);};
+        req.onerror=()=>reject(req.error||new Error('База клипов недоступна.'));
+        req.onblocked=()=>reject(new Error('Закройте другое окно редактора.'));
+      }).catch(e=>{this.promise=null;throw e;});
+      return this.promise;
+    },
+    async read(store,key){const db=await this.open();return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readonly'),req=tx.objectStore(store).get(key);req.onsuccess=()=>resolve(req.result??null);req.onerror=()=>reject(req.error);tx.onabort=()=>reject(tx.error);});},
+    getClip(key){return key?this.read('clips',key):Promise.resolve(null);},
+    async readSlots(){return Promise.all(Array.from({length:6},(_,i)=>this.read('slots',i)));},
+    async writeSlot(index,meta,{blob=null,expectedKey=null}={}){
+      const db=await this.open();return new Promise((resolve,reject)=>{
+        const tx=db.transaction(['slots','clips'],'readwrite'),slots=tx.objectStore('slots'),clips=tx.objectStore('clips');
+        let failure=null;const req=slots.get(index);
+        req.onsuccess=()=>{const previous=req.result||{},oldKey=previous.clipBlobKey||null;
+          if(oldKey!==expectedKey){failure=new Error('Клип изменён в другом окне. Откройте редактор заново.');tx.abort();return;}
+          try{
+            if(blob){if(!(blob instanceof Blob)||!meta.clipBlobKey)throw Error('Некорректный клип.');clips.put(blob,meta.clipBlobKey);}
+            slots.put(meta,index);
+            if(oldKey&&oldKey!==meta.clipBlobKey)clips.delete(oldKey);
+          }catch(e){failure=e;tx.abort();}
+        };
+        tx.oncomplete=()=>resolve(meta);tx.onabort=()=>reject(failure||tx.error||new Error('Запись клипа отменена.'));tx.onerror=()=>reject(failure||tx.error||new Error('Ошибка сохранения.'));
+      });
+    },
+    async clearAll(){
+      const db=await this.open();return new Promise((resolve,reject)=>{
+        const tx=db.transaction(['clips','slots'],'readwrite');tx.objectStore('clips').clear();tx.objectStore('slots').clear();
+        tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Очистка отменена.'));
+      });
+    }
+  };
+  const cvStatuses=['idle','queued','generating','ready','error'];
+  const cvRound=n=>Math.round(Number(n)*1000)/1000;
+  const cvNumber=(value,fallback)=>value!==null&&value!==''&&Number.isFinite(Number(value))?Number(value):fallback;
+  function ensureVideoSlotFields(scene,meta=scene.video){
+    const v=meta||{},actual=cvNumber(v.actualSec,null),validDuration=actual!==null&&actual>0?actual:null,validKey=typeof v.clipBlobKey==='string'&&v.clipBlobKey.startsWith('clip_')?v.clipBlobKey:null;
+    return {...scene,targetDurationSec:Number(scene.durationSec)||10,video:{
+      status:cvStatuses.includes(v.status)?v.status:'idle',jobId:typeof v.jobId==='string'?v.jobId:null,clipBlobKey:validKey,
+      actualSec:validDuration,trimStartSec:Math.max(0,cvNumber(v.trimStartSec,0)),trimEndSec:cvNumber(v.trimEndSec,null),trimAuto:v.trimAuto!==false,
+      error:typeof v.error==='string'?v.error.slice(0,1000):'',updatedAt:cvNumber(v.updatedAt,null),
+      name:typeof v.name==='string'?v.name.slice(0,255):'',mime:typeof v.mime==='string'?v.mime.slice(0,100):''
+    }};
+  }
+  function cvTrim(scene){
+    const s=ensureVideoSlotFields(scene),v=s.video,t=s.targetDurationSec,a=v.actualSec;
+    if(!v.clipBlobKey||!(a>0))return {targetSec:t,actualSec:null,trimStartSec:0,trimEndSec:null,selectedSec:0,needsTrim:false,shortfallSec:t,overshootSec:0,usable:false};
+    const start=Math.min(Math.max(0,v.trimStartSec),Math.max(0,a-.001)),end=Math.min(a,Math.max(start,v.trimAuto||v.trimEndSec===null?start+t:v.trimEndSec));
+    const selected=cvRound(end-start),shortfall=cvRound(Math.max(0,t-selected)),overshoot=cvRound(Math.max(0,selected-t));
+    return {targetSec:t,actualSec:cvRound(a),trimStartSec:cvRound(start),trimEndSec:cvRound(end),selectedSec:selected,
+      needsTrim:start>.001||a-end>.001,shortfallSec:shortfall,overshootSec:overshoot,usable:selected>0};
+  }
+  function cvFilename(scene,i){
+    const v=scene.video||{},ext=(v.name||'').match(/\.(mp4|webm|mov|m4v|mkv|ogv)$/i)?.[1]?.toLowerCase()||({'video/webm':'webm','video/quicktime':'mov','video/x-matroska':'mkv','video/ogg':'ogv'}[v.mime]||'mp4');
+    return 'scene-'+String(i+1).padStart(2,'0')+'.'+ext;
+  }
+  function buildRenderManifest(storyboard,musicTrackMeta=null){
+    const clips=storyboard.scenes.map((raw,i)=>{const s=ensureVideoSlotFields(raw),t=cvTrim(s);return {
+      index:i,location:s.location||'',clipBlobKey:s.video.clipBlobKey,status:s.video.status,fileName:s.video.clipBlobKey?cvFilename(s,i):null,
+      ...t,transitionNext:s.transitionNext==='flash'?'flash':'cut'};});
+    const renderReady=clips.every(c=>c.status==='ready'&&c.usable&&Math.abs(c.selectedSec-c.targetSec)<.05);
+    return {version:'1.0',title:storyboard.title||'cinema_60s',targetDurationSec:storyboard.durationSec||60,
+      plannedDurationSec:cvRound(clips.reduce((a,c)=>a+c.targetSec,0)),availableDurationSec:cvRound(clips.reduce((a,c)=>a+c.selectedSec,0)),
+      aspectRatio:storyboard.aspectRatio||'16:9',renderReady,clips,
+      audio:musicTrackMeta?{name:String(musicTrackMeta.name||''),offsetSec:Math.max(0,cvNumber(musicTrackMeta.offsetSec,0)),volume:Math.max(0,Math.min(1,cvNumber(musicTrackMeta.volume,.85)))}:null};
+  }
+  async function measureVideoDurationSec(blob){
+    if(!(blob instanceof Blob)||blob.size===0)throw new Error('Пустой видеофайл.');
+    const url=URL.createObjectURL(blob),video=document.createElement('video');video.preload='metadata';video.muted=true;
+    try{return await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error('Таймаут чтения видео.')),20000);
+      video.onloadedmetadata=()=>{clearTimeout(timer);const d=video.duration;Number.isFinite(d)&&d>0&&video.videoWidth>0&&video.videoHeight>0?resolve(d):reject(new Error('Некорректная длительность или нет видеодорожки.'));};
+      video.onerror=()=>{clearTimeout(timer);reject(new Error('Браузер не может декодировать этот клип. Попробуйте MP4 или WebM.'));};video.src=url;
+    });}finally{video.onloadedmetadata=video.onerror=null;video.removeAttribute('src');video.load();URL.revokeObjectURL(url);}
+  }
+  // Future provider receives a snapshot and cannot start another paid job implicitly.
+  // A concrete adapter is deliberately not configured in this release.
+
+  class CinemaVideoQueue{
+    constructor({getStoryboard,onUpdate,providerFn=null,onClip,onState=()=>{},concurrency=1}){this.getStoryboard=getStoryboard;this.onUpdate=onUpdate;this.providerFn=providerFn;this.onClip=onClip;this.onState=onState;this.concurrency=1;this.queue=[];this.activeCount=0;this.pending=new Set();}
+    get configured(){return typeof this.providerFn==='function';}
+    enqueueSlot(i){
+      const s=this.getStoryboard()?.scenes?.[i];if(!this.configured||!s||this.pending.has(i))return false;
+      this.pending.add(i);const meta={...s.video,status:'queued',error:'',updatedAt:Date.now()};
+      s.video=meta;const durable=Promise.resolve().then(()=>this.onUpdate(i,{...meta}));durable.catch(()=>{});
+      this.queue.push({i,durable});this.onState();this.pump();return true;
+    }
+    enqueueAllMissing(){if(!this.configured)return;this.getStoryboard()?.scenes.forEach((s,i)=>{if(!s.video?.clipBlobKey&&['idle','error'].includes(s.video?.status||'idle'))this.enqueueSlot(i);});}
+    retryFailed(){if(!this.configured)return;this.getStoryboard()?.scenes.forEach((s,i)=>{if(s.video?.status==='error')this.enqueueSlot(i);});}
+    pump(){
+      if(this.activeCount||!this.queue.length)return;const {i,durable}=this.queue.shift();this.activeCount++;this.onState();
+      this.run(i,durable).catch(async e=>{const s=this.getStoryboard()?.scenes?.[i];if(!s)return;
+        const meta={...s.video,status:'error',error:e?.message||String(e),updatedAt:Date.now()};s.video=meta;
+        try{await this.onUpdate(i,{...meta});}catch{}this.onState();
+      }).finally(()=>{this.activeCount--;this.pending.delete(i);this.onState();this.pump();});
+    }
+    async run(i,durable){
+      await durable;const sb=this.getStoryboard(),s=sb?.scenes?.[i];if(!s)return;
+      const meta={...s.video,status:'generating',updatedAt:Date.now()};s.video=meta;await this.onUpdate(i,{...meta});
+      const snapshot=JSON.parse(JSON.stringify(this.getStoryboard())),scene=snapshot.scenes[i];
+      const blob=await this.providerFn({scene,storyboard:snapshot});if(!(blob instanceof Blob))throw new Error('Видео-адаптер не вернул Blob.');
+      await this.onClip(i,blob,blob.name||('generated-'+(i+1)+'.mp4'));
+    }
+  }
+  let cvReady=false,cvLoading=null,cvBusy=false,cvFileIndex=-1,cvCards=[],cvEpoch=0,cvCancel=null,cvURLs=new Set(),cvVideoQueue=null;
+  function cvStatus(text){$('cvStatus').textContent=text;}
+  function cvRefreshFromStored(index,meta){cinemaState.scenes[index]=ensureVideoSlotFields(cinemaState.scenes[index],meta||{});}
+  async function cvLoad(){
+    if(cvReady)return;if(cvLoading)return cvLoading;
+    cvLoading=(async()=>{const records=await CinemaVideoDB.readSlots();if(!cinemaOpen)return;
+      for(let i=0;i<6;i++){let meta=records[i]||{};if(['queued','generating'].includes(meta.status))meta={...meta,status:'error',error:'Незавершённое задание. Повторите вручную.',updatedAt:Date.now()};cvRefreshFromStored(i,meta);}
+      cvReady=true;cvRender();cvStatus('Клипы и метаданные открыты локально.');
+    })().catch(e=>{cvStatus('Не удалось открыть хранилище: '+e.message);}).finally(()=>{cvLoading=null;cvRender();});
+    return cvLoading;
+  }
+  function cvBusyUI(b){cvBusy=b;cvRender();}
+  async function cvCommitMeta(index,meta,{blob=null}={}){
+    const old=cinemaState.scenes[index].video?.clipBlobKey||null;
+    await CinemaVideoDB.writeSlot(index,meta,{blob,expectedKey:old});cvRefreshFromStored(index,meta);scheduleCinemaSave();cvRender();
+  }
+  async function cvImport(index,blob,name){
+    if(!cvReady)throw Error('Хранилище клипов ещё не готово.');
+    if(!(blob instanceof Blob)||blob.size===0||blob.size>500*1024*1024)throw Error('Выберите непустое видео до 500 МБ.');
+    const actual=await measureVideoDurationSec(blob);
+    const key='clip_'+index+'_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2));
+    const meta={status:'ready',jobId:null,clipBlobKey:key,actualSec:actual,trimStartSec:0,trimEndSec:Math.min(actual,cinemaState.scenes[index].durationSec),trimAuto:true,error:'',updatedAt:Date.now(),name:String(name||'video.mp4'),mime:blob.type||''};
+    cvStopPreview();await cvCommitMeta(index,meta,{blob});cvStatus('Слот #'+(index+1)+': клип сохранён ('+cvRound(actual)+'s). Оригинал не изменён.');
+  }
+  async function cvChangeTrim(index,start,end,auto){
+    if(cvBusy||!cvReady)return;const s=cinemaState.scenes[index],v=s.video,actual=v.actualSec;if(!v.clipBlobKey||!(actual>0))return;
+    if(auto){start=0;end=Math.min(actual,s.durationSec);}
+    else {start=Math.max(0,Math.min(actual-.01,cvNumber(start,0)));end=Math.max(start+.01,Math.min(actual,cvNumber(end,actual)));end=Math.min(actual,end);}
+    cvBusyUI(true);try{cvStopPreview();await cvCommitMeta(index,{...v,trimStartSec:start,trimEndSec:end,trimAuto:auto,updatedAt:Date.now()});}
+    catch(e){cvStatus(e.message);}finally{cvBusyUI(false);}
+  }
+  function cvRender(){
+    if(!cinemaState||!cvCards.length||!['video','export'].includes(cinemaTab))return;
+    const configured=!!cvVideoQueue?.configured,blocked=!cvReady||cvBusy||!!cvVideoQueue?.activeCount;
+    $('cvGenerateMissing').disabled=!configured||blocked;$('cvRetryFailed').disabled=!configured||blocked;
+    $('cvExportManifest').disabled=!cvReady||cvBusy;$('cvClearAll').disabled=blocked||!cinemaState.scenes.some(s=>s.video?.clipBlobKey||s.video?.status!=='idle');
+    $('cvAdapterNote').textContent=configured?'Видео-адаптер подключён; задания выполняются строго по одному.':'Видео-API ещё не подключён. Загрузите настоящие клипы вручную. Очередь подготовлена, платных запросов нет.';
+    cinemaState.scenes.forEach((raw,i)=>{const s=ensureVideoSlotFields(raw),v=s.video,t=cvTrim(s),c=cvCards[i],valid=!!v.clipBlobKey&&t.usable;
+      c.root.classList.toggle('active',i===cinemaActiveIndex);c.root.classList.toggle('warn',valid&&(t.needsTrim||t.shortfallSec>.05||t.overshootSec>.05));
+      c.badge.textContent=v.status;c.badge.dataset.status=v.status;
+      c.length.textContent='План '+t.targetSec+'s / '+(t.actualSec===null?'нет клипа':t.actualSec+'s · trim '+t.selectedSec+'s');
+      c.warn.textContent=v.error||(!valid?'':t.shortfallSec>.05?'Не хватает '+t.shortfallSec+'s':t.overshootSec>.05?'Trim длиннее плана на '+t.overshootSec+'s':t.needsTrim?'Будет использован заданный отрезок':'Длительность совпадает');
+      c.start.max=c.end.max=t.actualSec??0;c.start.value=t.trimStartSec;c.end.value=t.trimEndSec??0;
+      c.start.disabled=c.end.disabled=c.auto.disabled=blocked||!valid;c.upload.disabled=blocked;c.generate.disabled=!configured||blocked||cvVideoQueue.pending.has(i);
+      c.generate.textContent=v.status==='error'||valid?'Повторить':'Сгенерировать';
+      c.preview.disabled=!cvReady||!valid||cvBusy;c.download.disabled=!cvReady||!valid||cvBusy;
+      c.joint.disabled=!cvReady||!valid||cvBusy||i===5||!cvTrim(cinemaState.scenes[i+1]).usable;
+    });
+  }
+  function cvStopPreview(){
+    cvEpoch++;if(cvCancel){const fn=cvCancel;cvCancel=null;fn();}
+    const video=$('cvPreview');video.pause();video.removeAttribute('src');video.load();
+    for(const url of cvURLs)URL.revokeObjectURL(url);cvURLs.clear();
+  }
+  async function cvMediaEvent(video,event,epoch,apply){
+    return new Promise((resolve,reject)=>{if(epoch!==cvEpoch){resolve(false);return;}
+      let finished=false;const finish=(ok,err)=>{if(finished)return;finished=true;clearTimeout(timer);video.removeEventListener(event,onEvent);video.removeEventListener('error',onError);if(cvCancel===cancel)cvCancel=null;err?reject(err):resolve(ok);};
+      const onEvent=()=>finish(true),onError=()=>finish(false,new Error('Не удалось воспроизвести клип.')),cancel=()=>finish(false);
+      const timer=setTimeout(()=>finish(false,new Error('Таймаут предпросмотра.')),15000);cvCancel=cancel;
+      video.addEventListener(event,onEvent,{once:true});video.addEventListener('error',onError,{once:true});
+      try{apply();}catch(e){finish(false,e);}
+    });
+  }
+  async function cvPlayRange(blob,start,end,epoch){
+    if(!(blob instanceof Blob))throw Error('Сохранённый клип не найден.');
+    if(epoch!==cvEpoch)return false;
+    const video=$('cvPreview'),url=URL.createObjectURL(blob);cvURLs.add(url);
+    try{
+      const loaded=await cvMediaEvent(video,'loadedmetadata',epoch,()=>{video.src=url;video.load();});
+      if(!loaded||epoch!==cvEpoch)return false;
+      start=Math.min(video.duration,Math.max(0,start));end=Math.min(video.duration,end);
+      if(end<=start)throw Error('Пустой отрезок.');
+      if(Math.abs(video.currentTime-start)>.002){const seeked=await cvMediaEvent(video,'seeked',epoch,()=>{video.currentTime=start;});if(!seeked||epoch!==cvEpoch)return false;}
+      await video.play();if(epoch!==cvEpoch){video.pause();return false;}
+      return await new Promise((resolve,reject)=>{let raf=0,finished=false;
+        const finish=(ok,err)=>{if(finished)return;finished=true;clearTimeout(timer);if(raf)cancelAnimationFrame(raf);video.removeEventListener('ended',ended);video.removeEventListener('error',failed);if(cvCancel===cancel)cvCancel=null;video.pause();err?reject(err):resolve(ok);};
+        const ended=()=>finish(true),failed=()=>finish(false,new Error('Ошибка видеоплеера.')),cancel=()=>finish(false);
+        const timer=setTimeout(()=>finish(false,new Error('Предпросмотр остановлен по таймауту.')),120000);cvCancel=cancel;
+        const tick=()=>{if(epoch!==cvEpoch){finish(false);return;}if(video.ended||video.currentTime>=end-.015){finish(true);return;}raf=requestAnimationFrame(tick);};
+        video.addEventListener('ended',ended,{once:true});video.addEventListener('error',failed,{once:true});raf=requestAnimationFrame(tick);
+      });
+    }finally{
+      if(epoch===cvEpoch){video.pause();video.removeAttribute('src');video.load();}
+      URL.revokeObjectURL(url);cvURLs.delete(url);
+    }
+  }
+  async function cvPreviewSlot(index,joint=false){
+    if(!cvReady||!cinemaOpen)return;cvStopPreview();cinemaPause();const epoch=cvEpoch;
+    const a=cinemaState.scenes[index],b=cinemaState.scenes[index+1],ta=cvTrim(a),tb=b?cvTrim(b):null;
+    if(!ta.usable||(joint&&!tb?.usable))return;
+    $('cvPreviewTitle').textContent=joint?'Стык '+(index+1)+' → '+(index+2):'Слот #'+(index+1)+' — выбранный отрезок';
+    try{
+      const blob=await CinemaVideoDB.getClip(a.video.clipBlobKey);if(epoch!==cvEpoch)return;
+      const start=joint?Math.max(ta.trimStartSec,ta.trimEndSec-2):ta.trimStartSec;
+      const ok=await cvPlayRange(blob,start,ta.trimEndSec,epoch);if(!ok||epoch!==cvEpoch)return;
+      if(joint){
+        const next=await CinemaVideoDB.getClip(b.video.clipBlobKey);if(epoch!==cvEpoch)return;
+        await cvPlayRange(next,tb.trimStartSec,Math.min(tb.trimEndSec,tb.trimStartSec+2),epoch);
+      }
+      if(epoch===cvEpoch)cvStatus(joint?'Предпросмотр стыка завершён.':'Предпросмотр отрезка завершён.');
+    }catch(e){if(epoch===cvEpoch)cvStatus('Предпросмотр не удался: '+e.message);}
+  }
+  async function cvDownload(index){
+    const s=cinemaState.scenes[index],b=await CinemaVideoDB.getClip(s.video?.clipBlobKey);
+    if(!(b instanceof Blob))throw Error('Клип не найден.');
+    const url=URL.createObjectURL(b);downloadDataUrl(url,cvFilename(s,index));setTimeout(()=>URL.revokeObjectURL(url),4000);
+  }
+  function cvExport(){
+    const manifest=buildRenderManifest(cinemaState),b=new Blob([JSON.stringify(manifest,null,2)],{type:'application/json'}),u=URL.createObjectURL(b);
+    downloadDataUrl(u,'manifest.json');setTimeout(()=>URL.revokeObjectURL(u),4000);
+    cvStatus(manifest.renderReady?'Manifest готов. Скачайте оригиналы клипов под указанными именами.':'Manifest сохранён как план. Есть недостающие/короткие или слишком длинные отрезки; фильм ещё не готов.');
+  }
+  async function cvClear(){
+    if(!cvReady||cvBusy||cvVideoQueue.activeCount)return;
+    if(!confirm('Удалить все сохранённые видеоклипы киноредактора? Сценарий, фото, референсы и библиотека останутся. Исходные файлы на диске не меняются.'))return;
+    cvBusyUI(true);try{cvStopPreview();await CinemaVideoDB.clearAll();for(let i=0;i<6;i++)cvRefreshFromStored(i,{});scheduleCinemaSave();cvStatus('Хранилище клипов очищено.');}
+    catch(e){cvStatus('Не удалось очистить: '+e.message);}finally{cvBusyUI(false);}
+  }
+  function cvBuild(){
+    if(cvCards.length)return;
+    for(let i=0;i<6;i++){
+      const root=document.createElement('div');root.className='cv-card';root.innerHTML='<div class="cv-head"><strong>Слот #'+String(i+1).padStart(2,'0')+'</strong><span class="cv-badge"></span></div><div class="cv-length cinema-muted"></div><div class="cv-warning"></div><div class="cv-trim"><label>Начало, s<input type="number" step=".1" min="0"></label><label>Конец, s<input type="number" step=".1" min="0"></label></div><div class="cv-buttons"><button type="button">Авто trim</button><button type="button">Загрузить клип</button><button type="button">Сгенерировать</button><button type="button">▶ Отрезок</button><button type="button">Стык →</button><button type="button">Скачать</button></div>';
+      const badge=root.querySelector('.cv-badge'),length=root.querySelector('.cv-length'),warn=root.querySelector('.cv-warning'),[start,end]=root.querySelectorAll('input'),[auto,upload,generate,preview,joint,download]=root.querySelectorAll('button');
+      start.onchange=end.onchange=()=>cvChangeTrim(i,start.value,end.value,false);auto.onclick=()=>cvChangeTrim(i,0,null,true);
+      upload.onclick=()=>{cvFileIndex=i;$('cvFile').click();};generate.onclick=()=>cvVideoQueue.enqueueSlot(i);
+      preview.onclick=()=>cvPreviewSlot(i,false);joint.onclick=()=>cvPreviewSlot(i,true);download.onclick=()=>cvDownload(i).catch(e=>cvStatus(e.message));
+      $('cvSlots').append(root);cvCards.push({root,badge,length,warn,start,end,auto,upload,generate,preview,joint,download});
+    }
+  }
+  function cvTabChanged(name){
+    const show=name==='video'||name==='export';$('cvPanel').hidden=!show;
+    if(!show){cvStopPreview();return;}cvBuild();cvRender();cvLoad();
+  }
+  function cvClose(){cvStopPreview();cvReady=false;}
+  function cvBind(){
+    cvVideoQueue=new CinemaVideoQueue({getStoryboard:()=>cinemaState,providerFn:null,onUpdate:(i,meta)=>cvCommitMeta(i,meta),onState:cvRender,onClip:cvImport});
+    $('cvGenerateMissing').onclick=()=>cvVideoQueue.enqueueAllMissing();$('cvRetryFailed').onclick=()=>cvVideoQueue.retryFailed();
+    $('cvStop').onclick=()=>{cvStopPreview();cvStatus('Предпросмотр остановлен.');};
+    $('cvClearAll').onclick=cvClear;$('cvExportManifest').onclick=cvExport;$('cvPreview').muted=true;
+    $('cvFile').onchange=async e=>{const file=e.target.files?.[0],index=cvFileIndex;e.target.value='';if(!file||index<0||index>=6||cvBusy)return;cvBusyUI(true);
+      try{await cvImport(index,file,file.name);}catch(err){cvStatus('Клип не добавлен: '+(err.message||err));}finally{cvBusyUI(false);}};
+  }
+  cvBind();
+
   cinemaBind();
 
   wdBind();
