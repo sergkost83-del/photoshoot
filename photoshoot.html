@@ -541,7 +541,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.25-24';
+  const APP_VERSION = 'v2026.12.26-25';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
@@ -889,7 +889,22 @@
     };
   }
 
+  // Debounce only text edits; frames, imports, pending jobs and explicit saves still commit immediately.
+  let appTextSaveTimer=null;
+  function scheduleAppTextSave(){
+    clearTimeout(appTextSaveTimer);
+    appTextSaveTimer=setTimeout(()=>{appTextSaveTimer=null;persistAppState().catch(console.warn);},400);
+  }
+  function flushAppTextSave(){
+    if(appTextSaveTimer===null)return;
+    clearTimeout(appTextSaveTimer);appTextSaveTimer=null;
+    persistAppState().catch(console.warn);
+  }
+  document.addEventListener('focusout',flushAppTextSave);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushAppTextSave();});
+  window.addEventListener('pagehide',flushAppTextSave);
   async function persistAppState() {
+    if(appTextSaveTimer!==null){clearTimeout(appTextSaveTimer);appTextSaveTimer=null;}
     return await idbSet('app_state', {
       activePresetId: state.activePresetId,
       charDesc: state.charDesc,
@@ -933,6 +948,80 @@
 
   const $ = (id) => document.getElementById(id);
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // Render only visible panels. Original image data is never replaced, serialized again, or uploaded for previews.
+  const dirtyPanels={studio:true,library:true,charactersList:true,charEditor:true};
+  function panelVisible(tab){return !$('tab-'+tab).classList.contains('hidden');}
+  const thumbOriginal=new WeakMap(),thumbCache=new Map(),thumbJobs=[];
+  let thumbRunning=false,thumbCacheChars=0;
+  const thumbObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(!entry.isIntersecting)continue;
+      thumbObserver.unobserve(entry.target);
+      if(entry.target.isConnected)queueCardThumb(entry.target);
+    }
+  },{rootMargin:'180px'}):null;
+  function clearThumbGrid(grid){
+    if(thumbObserver)grid.querySelectorAll('img').forEach(im=>thumbObserver.unobserve(im));
+    grid.replaceChildren();
+  }
+  function makeCardThumb(img,src){
+    img.loading='lazy';img.decoding='async';img.draggable=false;
+    if(!src)return;
+    thumbOriginal.set(img,src);
+    const cached=thumbCache.get(src);
+    if(cached){
+      thumbCache.delete(src);thumbCache.set(src,cached);img.src=cached;return;
+    }
+    img.dataset.thumbPending='1';
+    if(thumbObserver)thumbObserver.observe(img);
+    else queueCardThumb(img);
+  }
+  function loadThumbSource(src){
+    return new Promise((resolve,reject)=>{
+      const im=new Image();
+      const timer=setTimeout(()=>{im.onload=im.onerror=null;im.removeAttribute('src');reject(new Error('Preview timeout'));},8000);
+      im.onload=()=>{clearTimeout(timer);im.onload=im.onerror=null;resolve(im);};
+      im.onerror=()=>{clearTimeout(timer);im.onload=im.onerror=null;reject(new Error('Preview unavailable'));};
+      im.src=src;
+    });
+  }
+  function queueCardThumb(img){
+    if(!thumbOriginal.has(img)||img.dataset.thumbQueued)return;
+    img.dataset.thumbQueued='1';thumbJobs.push(img);
+    if(!thumbRunning){thumbRunning=true;setTimeout(drainCardThumbs,0);}
+  }
+  async function drainCardThumbs(){
+    const img=thumbJobs.shift();
+    if(!img){thumbRunning=false;return;}
+    if(img.isConnected){
+      const src=thumbOriginal.get(img);
+      let thumb=thumbCache.get(src);
+      if(!thumb){
+        try{
+          const source=await loadThumbSource(src);
+          if(!source.naturalWidth||!source.naturalHeight)throw new Error('Empty image');
+          const scale=Math.min(1,480/Math.max(source.naturalWidth,source.naturalHeight));
+          if(scale===1)thumb=src;
+          else{
+            const c=document.createElement('canvas');
+            c.width=Math.max(1,Math.round(source.naturalWidth*scale));
+            c.height=Math.max(1,Math.round(source.naturalHeight*scale));
+            const ctx=c.getContext('2d');ctx.fillStyle='#0c0f17';ctx.fillRect(0,0,c.width,c.height);
+            ctx.drawImage(source,0,0,c.width,c.height);thumb=c.toDataURL('image/jpeg',.82);
+            c.width=c.height=1;
+          }
+          const size=src.length+thumb.length;
+          if(size<=96*1024*1024){
+            thumbCache.set(src,thumb);thumbCacheChars+=size;
+            while(thumbCache.size>180||thumbCacheChars>96*1024*1024){const key=thumbCache.keys().next().value;thumbCacheChars-=key.length+thumbCache.get(key).length;thumbCache.delete(key);}
+          }
+        }catch{thumb=src;}
+      }
+      if(img.isConnected&&thumbOriginal.get(img)===src){img.src=thumb;delete img.dataset.thumbPending;}
+    }
+    delete img.dataset.thumbQueued;
+    setTimeout(drainCardThumbs,0);
+  }
   const currentPreset = () => PRESETS.find(p => p.id === state.activePresetId) || PRESETS[0];
   function normalizePresetSlots(saved,preset) {
     return preset.shots.map((_,i)=>{
@@ -1068,21 +1157,23 @@
     }
     $('uploadRefBBtn').disabled=duoBusy(); $('uploadRefBtn').disabled=(isDuo||currentPreset().id==='balloon_fountain')&&duoBusy(); $('charDescBInput').value=state.charDescB; $('charDescBInput').disabled=duoBusy();
     $('charDescInput').readOnly=isDuo&&duoBusy();
-    const b=$('refBPreview'); b.querySelectorAll('img').forEach(n=>n.remove());
+    const b=$('refBPreview'),existing=b.querySelector('img');
     b.querySelector('span')?.classList.toggle('hidden',Boolean(state.refDataUrlB));
-    if(state.refDataUrlB){ const img=document.createElement('img');img.src=state.refDataUrlB;img.alt='Референс B';b.appendChild(img); }
+    if(!isDuo||!state.refDataUrlB){existing?.remove();}
+    else if(existing?.getAttribute('src')!==state.refDataUrlB){
+      existing?.remove();const img=document.createElement('img');img.decoding='async';img.src=state.refDataUrlB;img.alt='Референс B';b.appendChild(img);
+    }
   }
   function renderRefPreview() {
     renderDuoControls();
     const wrap = $('refPreview');
     const pinLayer = $('pinLayer');
-    wrap.querySelectorAll('img').forEach(n => n.remove());
+    const existing=wrap.querySelector('img');
     pinLayer.innerHTML = '';
     wrap.querySelector('.ref-empty')?.classList.toggle('hidden',Boolean(state.refDataUrl));
-    if (state.refDataUrl) {
-      const img = document.createElement('img');
-      img.src = state.refDataUrl;
-      wrap.insertBefore(img, pinLayer);
+    if(!state.refDataUrl)existing?.remove();
+    else if(existing?.getAttribute('src')!==state.refDataUrl){
+      existing?.remove();const img=document.createElement('img');img.decoding='async';img.src=state.refDataUrl;wrap.insertBefore(img,pinLayer);
     }
     if (currentPreset().calibration) {
       state.pins.forEach((pt, idx) => {
@@ -1342,10 +1433,10 @@
   let frameHoverSource=null,frameHoverTimer=null,frameHoverPortal=null;
   function hideFrameHover(){
     clearTimeout(frameHoverTimer);frameHoverTimer=null;frameHoverSource=null;
-    if(frameHoverPortal)frameHoverPortal.hidden=true;
+    if(frameHoverPortal){frameHoverPortal.hidden=true;frameHoverPortal.firstElementChild.removeAttribute('src');}
   }
   function showFrameHover(img){
-    if(frameHoverSource!==img||!img.isConnected||!img.naturalWidth||document.querySelector('.menu-popover.open')||$('lightboxModal').classList.contains('open'))return;
+    if(frameHoverSource!==img||!img.isConnected||!img.naturalWidth||img.dataset.thumbPending||document.querySelector('.menu-popover.open')||$('lightboxModal').classList.contains('open'))return;
     if(!frameHoverPortal){
       frameHoverPortal=document.createElement('div');frameHoverPortal.className='frame-hover-preview';frameHoverPortal.setAttribute('aria-hidden','true');
       const preview=document.createElement('img');preview.alt='';frameHoverPortal.append(preview);document.body.append(frameHoverPortal);
@@ -1359,7 +1450,7 @@
     x=Math.max(12,Math.min(vw-w-12,x));
     const y=Math.max(12,Math.min(vh-h-12,rect.top+(rect.height-h)/2));
     Object.assign(frameHoverPortal.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
-    frameHoverPortal.firstElementChild.src=img.currentSrc||img.src;frameHoverPortal.hidden=false;
+    frameHoverPortal.firstElementChild.src=thumbOriginal.get(img)||img.currentSrc||img.src;frameHoverPortal.hidden=false;
   }
   document.addEventListener('pointerover',e=>{
     if(e.pointerType!=='mouse'||!window.matchMedia('(hover: hover) and (pointer: fine)').matches)return;
@@ -1546,11 +1637,13 @@
   }
 
   function renderResultsGrid() {
+    if(!panelVisible('studio')){dirtyPanels.studio=true;return;}
     hideFrameHover();
     const p = currentPreset();
     renderDuoControls(); renderFountainBackground();
+    dirtyPanels.studio=false;
     const grid = $('resultsGrid');
-    grid.innerHTML = '';
+    clearThumbGrid(grid);
     p.shots.forEach((shot, i) => {
       const slot = state.slots[i] || { status: 'idle', image: null, error: null, meta: null };
       const card = document.createElement('div');
@@ -1564,7 +1657,7 @@
 
       if (slot.image) {
         const img = document.createElement('img');
-        img.src = slot.image; img.alt = shot.title;
+        img.alt = shot.title; makeCardThumb(img,slot.image);
         img.onclick = () => openLightbox(`${p.name} · ${shot.title}`, slot.image);
         media.appendChild(img);
       } else if (slot.status === 'loading') {
@@ -1618,7 +1711,7 @@
   async function dataUrlToBlob(dataUrl) { return (await fetch(dataUrl)).blob(); }
   function sizeToAspectRatio(size) { return size === '1536x1024' ? '3:2' : size === '1024x1536' ? '2:3' : '1:1'; }
 
-  async function resolveCharacterDescription(preset, charId) {
+  async function resolveCharacterDescription(preset, charId, deferSave=false) {
     if (preset.isDuo) return '';
     if (preset.isProduct) return state.autoCharDesc?.text === state.charDesc ? '' : state.charDesc;
     const selected=findChar(charId);const desc = cleanDesc(selected?.kind==='duo'?'':selected?.desc);
@@ -1628,7 +1721,7 @@
         state.charDesc = desc;
         state.autoCharDesc = desc ? { id: charId, text: desc } : null;
         $('charDescInput').value = desc; syncDescriptionTranslation();
-        await persistAppState();
+        if(deferSave)scheduleAppTextSave();else await persistAppState();
       }
     }
     return state.charDesc;
@@ -2225,6 +2318,8 @@
   }
 
   function renderLibrary() {
+    if(!panelVisible('library')){dirtyPanels.library=true;return;}
+    dirtyPanels.library=false;
     hideFrameHover();renderFountainPinned();
     $('libCount').textContent = String(state.library.length);
     const cf = $('libCharFilter');
@@ -2240,7 +2335,7 @@
 
     $('selectedCount').textContent = `Выбрано: ${state.selectedLibIds.length}`;
     const grid = $('libraryGrid');
-    grid.innerHTML = '';
+    clearThumbGrid(grid);
     items.forEach((item) => {
       const card = document.createElement('div');
       card.className = 'slot';
@@ -2257,7 +2352,7 @@
 
       buildFrameMenu(card,media,{kind:'library',id:item.id},item);
 
-      const img = document.createElement('img'); img.src = item.image; img.alt = item.title || '';
+      const img = document.createElement('img'); img.alt = item.title || ''; makeCardThumb(img,item.image);
       img.onclick = () => openLightbox(`${item.presetName || ''} · ${item.slotTitle || item.title || ''}`, item.image);
       media.append(chk, img);
 
@@ -2275,15 +2370,18 @@
   }
 
   function renderCharactersList() {
+    if(!panelVisible('characters')){dirtyPanels.charactersList=true;return;}
+    dirtyPanels.charactersList=false;
     $('charCount').textContent = String(state.characters.length);
     const list = $('charactersList');
-    list.innerHTML = '';
+    clearThumbGrid(list);
     state.characters.forEach((ch) => {
       const el = document.createElement('div');
       el.className = 'char-list-item' + (ch.id === state.activeCharId ? ' active' : '');
       const total = Object.values(ch.sections).reduce((s, a) => s + a.length, 0);
       const tag=ch.kind==='duo'?' <span class="badge">ДУЭТ</span>':'';
-      el.innerHTML = `<img src="${escapeHtml(ch.image || EMPTY_AVATAR)}" alt="${escapeHtml(ch.name)}"/><div style="min-width:0;flex:1;"><div style="font-weight:700;font-size:13px;">${escapeHtml(ch.name)}${tag}</div><div class="muted">Фото в разделах: ${total}</div></div>`;
+      el.innerHTML = `<img alt="${escapeHtml(ch.name)}"/><div style="min-width:0;flex:1;"><div style="font-weight:700;font-size:13px;">${escapeHtml(ch.name)}${tag}</div><div class="muted">Фото в разделах: ${total}</div></div>`;
+      makeCardThumb(el.querySelector("img"),ch.image||EMPTY_AVATAR);
       el.onclick = async () => { if(state.activeCharId!==ch.id)state.duoDraft=null; state.activeCharId = ch.id; if(ch.kind!=='duo')await resolveCharacterDescription(currentPreset(), ch.id); renderCharactersList(); renderCharEditor(); await persistAppState(); };
       // Drop onto a named character, using the currently selected section.
       bindDropZone(el, {kind:'character',charId:ch.id,get section(){return state.activeCharSection;}});
@@ -2369,6 +2467,8 @@
     }finally{btn.disabled=false;}
   }
   function renderCharEditor() {
+    if(!panelVisible('characters')){dirtyPanels.charEditor=true;return;}
+    dirtyPanels.charEditor=false;
     hideFrameHover();
     const ch = findChar(state.activeCharId);
     const isDuo=ch?.kind==='duo'||(!ch&&state.duoDraft?.editingId==='new_duo');
@@ -2386,18 +2486,18 @@
       $('charNameInput').value=ch?.name||'';
       $('charEditorDescInput').value=ch?.desc||'';
     }
-    if(!ch){$('charPhotosGrid').innerHTML='<div class="muted">'+(isDuo?'Сохраните дуэт, чтобы накапливать съёмки.':'Заполните имя и нажмите «Сохранить персонажа».')+'</div>';return;}
+    if(!ch){clearThumbGrid($('charPhotosGrid'));$('charPhotosGrid').innerHTML='<div class="muted">'+(isDuo?'Сохраните дуэт, чтобы накапливать съёмки.':'Заполните имя и нажмите «Сохранить персонажа».')+'</div>';return;}
     document.querySelectorAll('#charSectionPills .chip').forEach(b => b.classList.toggle('active', b.dataset.csec === state.activeCharSection));
     $('refHintsBox').classList.toggle('hidden', state.activeCharSection !== 'refs');
     $('charActiveHintLabel').textContent = `Раздел: ${SECTION_LABELS[state.activeCharSection]}${state.activeCharSection==='refs'?' · Подсказка: '+state.activeRefHint:''}`;
 
     const photos = ch.sections[state.activeCharSection] || [];
     const grid = $('charPhotosGrid');
-    grid.innerHTML = '';
+    clearThumbGrid(grid);
     photos.forEach((ph, idx) => {
       const card = document.createElement('div'); card.className = 'slot';
-      card.innerHTML = `<div class="slot-media"><img src="${escapeHtml(ph.image)}" alt="${escapeHtml(ph.hint || '')}"/></div><div class="slot-body"><div class="muted">${escapeHtml(ph.hint || 'без пометки')}</div><div class="slot-actions"><button type="button">В референс</button><button type="button">Удалить</button></div></div>`;
-      card.querySelector('img').onclick = () => openLightbox(`${ch.name} — ${ph.hint || ''}`, ph.image);
+      card.innerHTML = `<div class="slot-media"><img alt="${escapeHtml(ph.hint || '')}"/></div><div class="slot-body"><div class="muted">${escapeHtml(ph.hint || 'без пометки')}</div><div class="slot-actions"><button type="button">В референс</button><button type="button">Удалить</button></div></div>`;
+      const img=card.querySelector('img');makeCardThumb(img,ph.image);img.onclick = () => openLightbox(`${ch.name} — ${ph.hint || ''}`, ph.image);
       const [useBtn, delBtn] = card.querySelectorAll('button');
       delBtn.remove();
       useBtn.textContent=ch.kind==='duo'?'В студию (дуэт)':'В референс';
@@ -2483,7 +2583,9 @@
     $('tab-characters').classList.toggle('hidden', tab !== 'characters');
     $('tab-wardrobe').classList.toggle('hidden',tab!=='wardrobe');
     if(tab==='wardrobe'){wdRenderPerson();wdRenderOutfit();wdRenderResults();}
-    if(tab==='studio')revealActivePreset();
+    if(tab==='studio'){if(dirtyPanels.studio)renderResultsGrid();revealActivePreset();}
+    if(tab==='library'&&dirtyPanels.library)renderLibrary();
+    if(tab==='characters'){if(dirtyPanels.charactersList)renderCharactersList();if(dirtyPanels.charEditor)renderCharEditor();}
   }
 
   async function checkUpdates(silent = false) {
@@ -2548,10 +2650,10 @@
       if(!src){alert('У персонажа нет сохранённого фото.');renderDuoControls();return;}
       setDuoReference(side,src,ch);renderRefPreview();await persistAppState();
     };
-    $('duoName'+side).oninput=()=>{state['duoName'+side]=$('duoName'+side).value;persistAppState();};
+    $('duoName'+side).oninput=()=>{state['duoName'+side]=$('duoName'+side).value;scheduleAppTextSave();};
     $('duoClear'+side).onclick=async()=>{if(duoBusy())return;setDuoReference(side,null);renderRefPreview();await persistAppState();};
   }
-  $('charDescBInput').oninput=()=>{state.charDescB=$('charDescBInput').value;persistAppState();};
+  $('charDescBInput').oninput=()=>{state.charDescB=$('charDescBInput').value;scheduleAppTextSave();};
   $('uploadRefBBtn').onclick=()=>$('refBFileInput').click();
   $('refBFileInput').onchange=async()=>{const f=$('refBFileInput').files?.[0];if(f)await setRefFile('B',f);$('refBFileInput').value='';};
   bindDropZone($('libraryGrid'),{kind:'library'});
@@ -2598,8 +2700,8 @@
   $('fountainFitExisting').onclick=async()=>{try{await fitExistingFountainSlots();}catch(e){alert(e.message||String(e));}};
   $('identityLockChk').onchange = () => { state.identityLock = $('identityLockChk').checked; persistAppState(); };
   $('antiUncannyChk').onchange = () => { state.antiUncanny = $('antiUncannyChk').checked; persistAppState(); };
-  $('charDescInput').oninput = () => { state.autoCharDesc = null; state.charDesc = $('charDescInput').value; syncDescriptionTranslation(); persistAppState(); };
-  $('charDescRuInput').oninput = () => { state.charDescRu = $('charDescRuInput').value; state.charDescRuSource = state.charDesc; persistAppState(); };
+  $('charDescInput').oninput = () => { state.autoCharDesc = null; state.charDesc = $('charDescInput').value; syncDescriptionTranslation(); scheduleAppTextSave(); };
+  $('charDescRuInput').oninput = () => { state.charDescRu = $('charDescRuInput').value; state.charDescRuSource = state.charDesc; scheduleAppTextSave(); };
   $('translateDescBtn').onclick = () => updateRussianDescription(state.charDesc).catch(e => alert('Ошибка перевода: ' + e.message));
   $('cropPinsBtn').onclick = () => cropPinsToSlots().catch(e => alert(e.message));
   $('resetPinsBtn').onclick = () => { state.pins = DEFAULT_PINS.map(p => ({ ...p })); renderRefPreview(); persistAppState(); };
@@ -2752,8 +2854,9 @@
     rd.readAsText(f);
   };
   $('checkUpdateBtn').onclick = () => checkUpdates(false);
-  $('closeLightboxBtn').onclick = () => $('lightboxModal').classList.remove('open');
-  $('lightboxModal').onclick = (e) => { if (e.target === $('lightboxModal')) $('lightboxModal').classList.remove('open'); };
+  function closeLightbox(){$('lightboxModal').classList.remove('open');$('lightboxImg').removeAttribute('src');}
+  $('closeLightboxBtn').onclick=closeLightbox;
+  $('lightboxModal').onclick=e=>{if(e.target===$('lightboxModal'))closeLightbox();};
 
 
   // ---- Wardrobe: standalone catalog, original images stored as binary Blobs. ----
@@ -2966,6 +3069,7 @@
     for(let i=0;i<5;i++){const slot=document.createElement('div');slot.className='wd-outfit-slot';const item=selected[i];if(item){const im=new Image();im.alt=item.name;slot.append(im);wdThumbURL(item).then(u=>{if(u)im.src=u;}).catch(()=>{});const b=document.createElement('button');b.type='button';b.textContent='×';b.setAttribute('aria-label','Убрать '+item.name+(side?' из комплекта '+side:''));b.disabled=wdIsBusy();b.onclick=wdSafeAsync(()=>wdToggleItem(item.id,side));slot.append(b);}else slot.textContent=String(i+1);box.append(slot);}
   }
   async function wdRenderOutfit(){
+    if(!panelVisible('wardrobe')){wdSyncControls();return;}
     wdRenderOutfitStrip($('wdOutfit'),wd.selected);
     if(wd.duo.enabled){wdRenderOutfitStrip($('wdOutfitA'),wd.duo.personA.itemIds,'A');wdRenderOutfitStrip($('wdOutfitB'),wd.duo.personB.itemIds,'B');}
     wdSyncControls();
@@ -2979,6 +3083,7 @@
   }
   function wdOpenDrawer(open){$('wdDrawer').classList.toggle('hidden',!open);$('wdBackdrop').classList.toggle('hidden',!open);if(open){wdRenderCatalog();$('wdSearch').focus();}else $('wdOpenDrawer').focus();}
   function wdRenderCatalog(){
+    if(!panelVisible('wardrobe')||$('wdDrawer').classList.contains('hidden')){$('wdCatalogCount').textContent=wd.items.length;wdSyncControls();return;}
     const token=++wd.renderToken,grid=$('wdGarmentGrid'),filter=wd.search.trim().toLowerCase(),selected=wdSelection();
     $('wdCatalogCount').textContent=wd.items.length;
     const cats=$('wdCategories');cats.replaceChildren();
@@ -3294,12 +3399,13 @@
   }
   function wdDisplayShot(i,slot){const base=wdShots()[i];return slot?.image&&slot?.meta?.slotTitle?{...base,title:slot.meta.slotTitle,ru:slot.meta.descriptionRu||base.ru}:base;}
   function wdRenderResults(){
+    if(!panelVisible('wardrobe')){wdSyncControls();return;}
     hideFrameHover();
-    const grid=$('wdResults');grid.replaceChildren();
+    const grid=$('wdResults');clearThumbGrid(grid);
     for(let i=0;i<WD_SHOTS.length;i++){
       const slot=wd.slots[i]||emptySlot(),shot=wdDisplayShot(i,slot),card=document.createElement('div');card.className='slot';
       const media=document.createElement('div');media.className='slot-media wd-result-media';const index=document.createElement('span');index.className='slot-index';index.textContent='#'+(i+1);media.append(index);
-      if(slot.image){const img=new Image();img.src=slot.image;img.alt=shot.title;img.onclick=()=>openLightbox('Гардеробная · '+shot.title,slot.image);media.append(img);}
+      if(slot.image){const img=new Image();img.alt=shot.title;makeCardThumb(img,slot.image);img.onclick=()=>openLightbox('Гардеробная · '+shot.title,slot.image);media.append(img);}
       else{const span=document.createElement('span');span.className='muted';span.textContent=slot.status==='loading'?'Генерация…':'Пока нет кадра';media.append(span);}
       if(slot.status==='loading'||slot.error){const status=document.createElement('div');status.className='wd-progress'+(slot.error?' slot-err':'');status.textContent=slot.progress||slot.error||'Генерация…';media.append(status);}
       buildFrameMenu(card,media,{kind:'wardrobeSlot',index:i},slot.meta||{presetName:'Гардеробная',slotTitle:shot.title,prompt:shot.prompt});
@@ -3311,6 +3417,12 @@
       actions.append(regen,dl);body.append(actions);card.append(media,body);grid.append(card);
     }
     wdSyncControls();
+  }
+  function wdUpdateProgress(index,message){
+    wd.slots[index].progress=message;
+    if(!panelVisible('wardrobe'))return;
+    const label=$('wdResults').children[index]?.querySelector('.wd-progress');
+    if(label)label.textContent=message||'Генерация…';else wdRenderResults();
   }
   function wdResultMeta(spec,shot,i,auth,prepared,prompt){return {presetId:'wardrobe',presetName:wdAfterclub(spec)?'Гардеробная · После клуба':spec.isDuo?'Гардеробная · Дуэт':'Гардеробная',slotIndex:i+1,slotTitle:shot.title,provider:auth.provider,createdAt:new Date().toISOString(),prompt,descriptionEn:'',descriptionRu:shot.ru,favorite:false,characterId:spec.personId,...(spec.isDuo?{duoPair:{nameA:spec.personA.name,nameB:spec.personB.name,idA:spec.personA.personId,idB:spec.personB.personId,duoId:spec.duoCharId,duoTitle:spec.personName,sharedAnchorEn:spec.sharedAnchorEn}}:{}),wardrobe:{isDuo:Boolean(spec.isDuo),scene:spec.isDuo?wdScene(spec.scene):'classic',name:spec.personName,seriesId:spec.seriesId,garmentIds:[...spec.garmentIds],garments:spec.garments.map(({id,name,category,subcategory,side})=>({id,name,category,subcategory,...(side?{side}:{})})),mode:prepared.mode,model:auth.provider==='openai'?auth.openaiModel:PROVIDERS[auth.provider]?.model,size:auth.size,quality:auth.provider==='openai'?auth.quality:undefined}};}
   async function wdSaveResult(i,img,meta){
@@ -3328,7 +3440,7 @@
     const requestKey=dragId('wdreq');let pending=null;
     wd.slots[i]={...previous,status:'loading',error:null,progress:'Генерация…'};wdRenderResults();
     try{
-      const img=await generateImageMulti(prompt,prepared,auth,msg=>{wd.slots[i].progress=msg;wdRenderResults();},async taskId=>{pending=taskId;wd.slots[i].pendingTask={id:taskId,provider:auth.provider,meta};await wdSave();},requestKey);
+      const img=await generateImageMulti(prompt,prepared,auth,msg=>wdUpdateProgress(i,msg),async taskId=>{pending=taskId;wd.slots[i].pendingTask={id:taskId,provider:auth.provider,meta};await wdSave();},requestKey);
       await wdSaveResult(i,img,meta);return true;
     }catch(e){
       const task=e.terminalTask?null:(e.pendingTask||pending);
@@ -3348,7 +3460,7 @@
         if(!created?.taskId)throw new Error('Ответ SpicyAPI пока не подтверждён.');
         pending.id=created.taskId;delete pending.submission;wd.slots[i].pendingTask=pending;await wdSave();
       }
-      const img=await wdPollSpicy(pending.id,auth.spicyKey,msg=>{wd.slots[i].progress=msg;wdRenderResults();});await wdSaveResult(i,img,pending.meta);
+      const img=await wdPollSpicy(pending.id,auth.spicyKey,msg=>wdUpdateProgress(i,msg));await wdSaveResult(i,img,pending.meta);
     }
     catch(e){wd.slots[i]={...previous,status:'error',progress:null,error:wdError(e),pendingTask:e.terminalTask?null:pending};await wdSave().catch(()=>{});}
   }
@@ -3412,7 +3524,7 @@
       wd.items=Array.isArray(items)?items.filter(x=>x?.id&&x?.imageBlobId&&x?.thumbnailBlobId).map(x=>({...x,category:wdSelectKey(x.category)})):[];
       if(snap){wd.person=typeof snap.person==='string'?snap.person:null;wd.personId=typeof snap.personId==='string'?snap.personId:'';wd.personName=snap.personName||'';wd.selected=Array.isArray(snap.selected)?[...new Set(snap.selected)].filter(id=>wdFind(id)).slice(0,5):[];wd.duo=wdNormalizeDuo(snap.duo);wd.runSpec=snap.runSpec||null;wd.slots=WD_SHOTS.map((_,i)=>{const s=snap.slots?.[i];return s?{...s,status:s.pendingTask?'error':s.status==='loading'?(s.image?'done':'idle'):s.status,progress:null,error:s.pendingTask?'Задание сохранено. Нажмите «Получить результат».':s.error}:emptySlot();});}
       wd.ready=true;wdStatus('Гардеробная готова. Одежда хранится отдельно на этом ПК.');
-      wdRenderPerson();await wdRenderOutfit();wdRenderResults();wdRenderCatalog();
+      if(panelVisible('wardrobe')){wdRenderPerson();await wdRenderOutfit();wdRenderResults();wdRenderCatalog();}else{$('wdCatalogCount').textContent=wd.items.length;wdSyncControls();}
     }catch(e){wdStatus('Не удалось открыть хранилище: '+wdError(e));wdSyncControls();}
   }
   function wdBind(){
@@ -3449,7 +3561,7 @@
   wdBind();
   (async function init() {
     await loadAuth(); await loadAppState(); await loadFountainBackground(); syncAuthInputs();
-    if (state.activeCharId&&findChar(state.activeCharId)?.kind!=='duo') await resolveCharacterDescription(currentPreset(), state.activeCharId);
+    if (state.activeCharId&&findChar(state.activeCharId)?.kind!=='duo') await resolveCharacterDescription(currentPreset(), state.activeCharId,true);
     $('charDescInput').value = state.charDesc; syncDescriptionTranslation(); $('identityLockChk').checked = state.identityLock; $('antiUncannyChk').checked = state.antiUncanny;
     renderPresets(); renderStudioMeta(); renderResultsGrid(); renderLibrary(); renderCharactersList(); renderCharEditor();
     wdInit();
