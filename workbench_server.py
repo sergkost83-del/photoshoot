@@ -3,7 +3,7 @@ Keys are supplied per request; source/MP3 files exist in isolated temporary dire
 No access to PRO+, CONTROL, browser profiles or Fotoshoot's existing storage.
 """
 from __future__ import annotations
-import argparse, email.message, hashlib, hmac, http.server, json, math, mimetypes, os, re, secrets, shutil, subprocess, sys, tempfile, threading, urllib.error, urllib.parse, urllib.request, webbrowser
+import argparse, email.message, hashlib, hmac, http.server, ipaddress, json, math, mimetypes, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -20,6 +20,11 @@ FFMPEG = shutil.which("ffmpeg")
 FFPROBE = shutil.which("ffprobe")
 HOSTS = {"youtube.com","www.youtube.com","m.youtube.com","youtu.be","instagram.com","www.instagram.com","vk.com","www.vk.com","vkvideo.ru","www.vkvideo.ru","rutube.ru","www.rutube.ru"}
 ID = re.compile(r"[A-Za-z0-9_-]{1,80}\Z")
+GEMINI_MODEL = "google/gemini-3.8-flash-tts/text-to-speech"
+GEMINI_VOICES = tuple("Achernar Achird Algenib Algieba Alnilam Aoede Arlo Autonoe Bodi Brio Callirrhoe Charon Cleo Cruz Daro Despina Elio Enceladus Enya Enzo Erinome Fenrir Finn Fola Gacrux Gero Hali Iapetus Jett Jori Kira Knox Koda Kore Laomedeia Leda Lora Ludo Lumi Mako Milo Neno Nika Nyla Olin Orus Puck Pulcherrima Rami Rasalgethi Riko Rina Sadachbia Sadaltager Sami Schedar Sola Sulafat Tari Tavi Tova Umbriel Varo Veda Vindemiatrix Zali Zeno Zephyr Zubenelgenubi Zuri".split())
+GEMINI_STYLES = ("","whisper","empathetic","vocal_smile","newscaster","promo_hype","deadpan")
+GEMINI_PACES = ("","natural","rapid_fire","the_drift","staccato")
+DEFAULT_RUSSIAN = "Speak the Russian transcript naturally, as a native Russian speaker. Read the text exactly as written. Do not speak these instructions."
 
 class Problem(Exception): pass
 
@@ -200,7 +205,100 @@ def voice_options(s):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*_args,**_kwargs): return None
 
+def spicy_request(method, path, key, payload=None, idem=None):
+    """Only the fixed SpicyAPI endpoint receives the account key."""
+    headers={"Authorization":"Bearer "+key,"Accept":"application/json"}
+    if payload is not None: headers["Content-Type"]="application/json"
+    if idem: headers["Idempotency-Key"]=idem
+    url="https://api.spicyapi.ai/api/v1"+path
+    req=urllib.request.Request(url,None if payload is None else json.dumps(payload).encode(),headers=headers,method=method)
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(req,timeout=60) as response:
+            raw=response.read(2*1024**2+1)
+        if len(raw)>2*1024**2:raise Problem("Слишком большой ответ SpicyAPI.")
+        doc=json.loads(raw)
+    except urllib.error.HTTPError as e:
+        raise Problem(f"SpicyAPI HTTP {e.code}. Проверьте ключ, баланс и историю задач; автоматически не повторяем.")
+    except (urllib.error.URLError,TimeoutError,ValueError):
+        raise Problem("SpicyAPI не подтвердил результат запроса. Проверьте историю задачи, повтор использует тот же ключ операции.")
+    if not isinstance(doc,dict) or doc.get("code") not in (None,0,200):
+        raise Problem("SpicyAPI отклонил запрос. Проверьте аккаунт и модель; повтор автоматически не выполняется.")
+    result=doc.get("data",doc)
+    if not isinstance(result,dict):raise Problem("Неизвестный ответ SpicyAPI.")
+    return result
+
+def download_gemini_wav(url):
+    # The result URL comes only from the authenticated task, never from browser data.
+    # Signed storage can redirect; check every hop and never attach the API key.
+    for _ in range(4):
+        u=urllib.parse.urlsplit(url)
+        if u.scheme!="https" or not u.hostname or u.username or u.password or u.port not in (None,443):raise Problem("Небезопасный адрес аудио от провайдера.")
+        try:
+            ips={entry[4][0] for entry in socket.getaddrinfo(u.hostname,443,type=socket.SOCK_STREAM)}
+            if not ips or any(not ipaddress.ip_address(ip).is_global for ip in ips):raise Problem("Недопустимый адрес аудио от провайдера.")
+            with urllib.request.build_opener(NoRedirect()).open(urllib.request.Request(url,method="GET"),timeout=90) as response:
+                raw=response.read(32*1024**2+1)
+            if len(raw)>32*1024**2 or not (raw[:4]==b"RIFF" and raw[8:12]==b"WAVE"):raise Problem("Провайдер вернул не WAV или файл слишком большой.")
+            return raw
+        except urllib.error.HTTPError as e:
+            location=e.headers.get("Location")
+            if e.code in (301,302,303,307,308) and location:
+                url=urllib.parse.urljoin(url,location)
+                continue
+            raise Problem("Не удалось получить WAV из задачи. Не запускайте новую генерацию, проверьте историю SpicyAPI.")
+        except (urllib.error.URLError,TimeoutError,OSError,ValueError):
+            raise Problem("Не удалось получить WAV из задачи. Не запускайте новую генерацию, проверьте историю SpicyAPI.")
+    raise Problem("Слишком много перенаправлений результата SpicyAPI.")
+
+def gemini_speech(data):
+    text=data.get("text");voice=data.get("voiceId");model=data.get("model")
+    if model!=GEMINI_MODEL or voice not in GEMINI_VOICES:raise Problem("Выберите голос из каталога Gemini Flash.")
+    if not isinstance(text,str) or not 1<=len(text.strip())<=4000:raise Problem("Введите текст реплики 1–4000 символов.")
+    key=data.get("key") or os.getenv("SPICY_API_KEY") or os.getenv("SPICYAPI_API_KEY","")
+    if not isinstance(key,str) or not 1<=len(key)<=400 or any(ord(c)<33 or ord(c)>126 for c in key):raise Problem("Введите ключ SpicyAPI в локальной вкладке.")
+    idem=data.get("requestId")
+    if not isinstance(idem,str) or not ID.fullmatch(idem):raise Problem("Неверный ID операции TTS.")
+    settings=data.get("settings",{})
+    if not isinstance(settings,dict):raise Problem("Неверные настройки Gemini.")
+    instructions=settings.get("instructions",DEFAULT_RUSSIAN)
+    style=settings.get("geminiStyle","");pace=settings.get("pace","")
+    if not isinstance(instructions,str) or len(instructions)>1000 or style not in GEMINI_STYLES or pace not in GEMINI_PACES:raise Problem("Неверные параметры интонации Gemini.")
+    payload={"text":text.strip(),"voice_id":voice,"instructions":instructions or DEFAULT_RUSSIAN}
+    if style:payload["style"]=style
+    if pace:payload["pace"]=pace
+    if "temperature" in settings:payload["temperature"]=number(settings["temperature"],0,2,"Температура Gemini: 0–2.")
+    # No creation retry. The client persists the same idempotency key before paying.
+    task=spicy_request("POST","/jobs/createTask",key,{"model":GEMINI_MODEL,"input":payload},idem)
+    task_id=task.get("taskId") or task.get("id")
+    if not isinstance(task_id,str) or not ID.fullmatch(task_id):raise Problem("SpicyAPI не вернул ID задачи; проверьте историю.")
+    deadline=time.monotonic()+240
+    while time.monotonic()<deadline:
+        record=spicy_request("GET","/jobs/recordInfo?taskId="+urllib.parse.quote(task_id,safe=""),key)
+        state=record.get("state")
+        if state=="succeeded":
+            assets=(record.get("output") or {}).get("assets") or []
+            ready=next((x for x in assets if isinstance(x,dict) and x.get("url") and not x.get("pending") and not x.get("unavailable")),None)
+            if ready:
+                wav=download_gemini_wav(ready["url"])
+                # Use the same mp3 storage/renderer contract as v32. No additional paid operation.
+                with tempfile.TemporaryDirectory(prefix="fotoshoot_gemini_") as folder:
+                    wd=Path(folder);source=wd/"voice.wav";out=wd/"voice.mp3";source.write_bytes(wav)
+                    d,streams=probe(source)
+                    if d>600 or not any(x.get("codec_type")=="audio" for x in streams):raise Problem("Некорректная длительность WAV.")
+                    ff(["-i",source,"-vn","-c:a","libmp3lame","-b:a","192k","-ar","48000",out],timeout=120)
+                    result=out.read_bytes()
+                    if not result or len(result)>MAX_AUDIO:raise Problem("Озвучка превышает лимит 10 МиБ.")
+                    return result
+            if assets and all(isinstance(x,dict) and x.get("unavailable") for x in assets):raise Problem("Аудио задачи недоступно: "+task_id)
+        elif state in ("failed","expired","cancelled","canceled"):
+            raise Problem("Gemini TTS: "+str(state)+", задача "+task_id+". Проверьте её в SpicyAPI; новый запрос автоматически не отправлен.")
+        elif state not in ("queued","running","pending","processing","succeeded"):
+            raise Problem("Неизвестный статус задачи "+task_id+". Проверьте историю SpicyAPI.")
+        time.sleep(2.5)
+    raise Problem("Ожидание Gemini истекло; задача "+task_id+" может выполняться. Проверьте историю; повтор использует тот же ID операции.")
+
 def synthesize(data):
+    if data.get("voiceSource")=="spicy_gemini":return gemini_speech(data)
     text=data.get("text");voice=data.get("voiceId");model=data.get("model");source=data.get("voiceSource")
     if not isinstance(text,str) or not 1<=len(text.strip())<=4000 or not isinstance(voice,str) or not ID.fullmatch(voice):raise Problem("Проверьте текст и ID голоса.")
     settings=voice_options(data.get("settings",{}))
@@ -266,7 +364,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=="/":
             return self.send(200,"text/html; charset=utf-8",(ROOT/"workbench.html").read_bytes().replace(b"__WORKBENCH_TOKEN__",TOKEN.encode()))
         if self.path=="/workbench.js":return self.send(200,"application/javascript; charset=utf-8",(ROOT/"workbench.js").read_bytes())
-        if self.path=="/api/status":return self.json(200,{"ok":True,"ffmpeg":bool(FFMPEG and FFPROBE),"yt_dlp":bool(shutil.which("yt-dlp")),"openrouter":bool(os.getenv("OPENROUTER_API_KEY")),"elevenDirect":bool(os.getenv("ELEVENLABS_API_KEY"))})
+        if self.path=="/api/status":return self.json(200,{"ok":True,"ffmpeg":bool(FFMPEG and FFPROBE),"yt_dlp":bool(shutil.which("yt-dlp")),"spicy":bool(os.getenv("SPICY_API_KEY") or os.getenv("SPICYAPI_API_KEY")),"geminiVoices":GEMINI_VOICES,"openrouter":bool(os.getenv("OPENROUTER_API_KEY")),"elevenDirect":bool(os.getenv("ELEVENLABS_API_KEY"))})
         return self.json(404,{"error":"Не найдено."})
     def do_POST(self):
         if not self.safe_host() or self.headers.get("Origin")!=f"http://127.0.0.1:{self.server.server_port}" or not hmac.compare_digest(self.headers.get("X-Workbench-Token",""),TOKEN):return self.json(403,{"error":"Откройте локальную вкладку Fotoshoot."})
