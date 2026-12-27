@@ -33,6 +33,19 @@ jobs:
           zip -j cinema_ffmpeg.zip assemble_cinema.py assemble_cinema.bat CINEMA_README.txt
           unzip -t cinema_ffmpeg.zip
 
+      - name: Test and package local workbench
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          python3 -m py_compile workbench_server.py
+          node --check workbench.js
+          node test_workbench_js.cjs
+          python3 test_workbench.py
+          zip -j workbench_local.zip workbench_server.py workbench.html workbench.js start_workbench.bat WORKBENCH_README.txt
+          unzip -t workbench_local.zip
+
       - name: Create or Update Release
         uses: softprops/action-gh-release@v2
         with:
@@ -42,4 +55,5 @@ jobs:
             photoshoot.html
             version.json
             cinema_ffmpeg.zip
+            workbench_local.zip
           make_latest: true

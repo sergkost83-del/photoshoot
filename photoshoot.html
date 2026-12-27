@@ -221,7 +221,8 @@
 
 
     /* Cinema: isolated overlay; no layout or storage changes in existing tabs. */
-    #btnOpenCinema { white-space:nowrap; }
+    #btnOpenCinema, #btnOpenWorkbench { white-space:nowrap; }
+    #workbenchLaunch { max-width:min(420px,90vw);border:1px solid #444154;border-radius:12px;padding:20px;background:#1a1b24;color:#eef0f7; } #workbenchLaunch::backdrop {background:#08090dbb} #workbenchLaunch p {line-height:1.55;color:#c7c9d2} #workbenchLaunch .workbench-launch-actions {display:flex;flex-wrap:wrap;gap:8px}
     .cinema-overlay { position:fixed;inset:0;z-index:9999;background:#0a0b0f;display:none;flex-direction:column;color:#e9ecf1;font:13px system-ui,-apple-system,sans-serif; }
     .cinema-overlay.open { display:flex; }
     .cinema-topbar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:#141720;border-bottom:1px solid #262b38;}
@@ -294,6 +295,7 @@
         <button data-tab="characters">Персонажи (<span id="charCount">0</span>)</button>
         <button data-tab="wardrobe">Гардеробная</button>
         <button id="btnOpenCinema" type="button">🎬 Кино-редактор 60s</button>
+        <button id="btnOpenWorkbench" type="button" title="Автономная обработка видео на этом компьютере">🎛 Обработка видео</button>
       </div>
       <div class="actions">
         <button id="checkUpdateBtn" type="button">Обновить</button>
@@ -689,7 +691,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.26-31';
+  const APP_VERSION = 'v2026.12.27-32';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
@@ -4450,6 +4452,13 @@
   cvBind();
 
   cinemaBind();
+  // Isolated local service. Never move the original editor to another origin.
+  const wbLauncher=document.createElement("dialog");wbLauncher.id="workbenchLaunch";
+  wbLauncher.innerHTML=`<h3>🎛 Обработка видео</h3><p>Первый запуск: скачайте и распакуйте локальный пакет, запустите <b>start_workbench.bat</b>. Python и FFmpeg работают на вашем ПК. Старые библиотеки и кино-редактор не меняются.</p><div class="workbench-launch-actions"><button type="button" id="wbLaunchOpen">Открыть редактор</button><button type="button" id="wbLaunchGet">Скачать локальный пакет</button><button type="button" id="wbLaunchClose">Закрыть</button></div><p>Если вкладка не открывается, сначала запустите локальный сервер.</p>`;document.body.appendChild(wbLauncher);
+  $("btnOpenWorkbench").onclick=()=>wbLauncher.showModal();
+  $("wbLaunchOpen").onclick=()=>{window.open("http://127.0.0.1:18791/","_blank","noopener,noreferrer");wbLauncher.close();};
+  $("wbLaunchGet").onclick=()=>window.open("https://github.com/"+GITHUB_REPO+"/releases/download/"+APP_VERSION+"/workbench_local.zip","_blank","noopener,noreferrer");
+  $("wbLaunchClose").onclick=()=>wbLauncher.close();
 
   wdBind();
   (async function init() {
