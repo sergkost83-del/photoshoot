@@ -90,28 +90,62 @@ const sameInterval=(a,b,c,d)=>Math.abs(a-c)<.0015&&Math.abs(b-d)<.0015;
 async function mergeLines(incoming,srtMode=false){
  if(!incoming.length||incoming.length>MAX_LINES||incoming.some(l=>!validLine(l)||l.customText.length>4000))throw Error('Проверьте интервалы, длительность видео и лимит 240 реплик.');
  if(project.lines.length&&!confirm(srtMode?'Обновить список из SRT? Отключённые реплики сохранятся; совпадающие сохранят кэш.':'Заменить список реплик? Кэш совпадающих реплик сохранится.'))return;
- const old=project.lines,used=new Set();
- for(const inc of incoming){
-  let candidates=old.filter(p=>!used.has(p.id)&&(!srtMode||!p.muted)&&sameInterval(inc.startSec,inc.endSec,p.startSec,p.endSec));
-  let exactCue=false;
-  if(srtMode){const cues=old.filter(p=>!used.has(p.id)&&!p.muted&&sameInterval(inc.startSec,inc.endSec,cueTimes(p).start,cueTimes(p).end));
-   if(cues.length===1){candidates=cues;exactCue=true;}
-   else if(cues.length>1){candidates=cues.filter(p=>p.customText.trim()===inc.customText.trim());exactCue=candidates.length===1;}}
-  if(candidates.length!==1)candidates=old.filter(p=>!used.has(p.id)&&(!srtMode||!p.muted)&&p.customText.trim()===inc.customText.trim());
-  if(candidates.length===1){const prev=candidates[0];used.add(prev.id);const start=inc.startSec,end=inc.endSec;
-   Object.assign(inc,{id:prev.id,sourceText:prev.sourceText,speakerId:prev.speakerId,voiceId:prev.voiceId,voiceSource:prev.voiceSource,model:prev.model,settings:structuredClone(prev.settings),offsetSec:prev.offsetSec,muted:prev.muted});
-   // SRT export contains EFFECTIVE time (offset and actual audio length). Do not apply offset twice.
-   if(srtMode&&exactCue){inc.startSec=prev.startSec;inc.endSec=prev.endSec;}
-   else if(srtMode){const shift=Number(prev.offsetSec)||0;inc.startSec=Math.max(0,start-shift);inc.endSec=Math.min(project.source.durationSec||Infinity,end-shift);if(!validLine(inc)){inc.offsetSec=0;inc.startSec=start;inc.endSec=end;}}
-   const h=await hashLine(inc);
-   if(prev.tts.hash===h&&prev.tts.audioKey&&await read(storeName,prev.tts.audioKey))inc.tts={...prev.tts,status:'ready',error:''};
-   else inc.tts={...blankTts(),hash:h};
+ const old=project.lines,used=new Set(),matches=new Map();
+ const eligible=old.filter(p=>!srtMode||!p.muted);
+ const sameText=(inc,p)=>inc.customText.trim()===p.customText.trim();
+ const sameBase=(inc,p)=>sameInterval(inc.startSec,inc.endSec,p.startSec,p.endSec);
+ const sameCue=(inc,p)=>{const t=cueTimes(p);return sameInterval(inc.startSec,inc.endSec,t.start,t.end)};
+ // Match globally, in priority order, before changing any IDs or consuming a cache.
+ // An inserted duplicate must not steal an unchanged cue that occurs later in the file.
+ function matchUnique(predicate,exactCue=false){
+  const fresh=incoming.filter(inc=>!matches.has(inc)),available=eligible.filter(p=>!used.has(p.id));
+  const candidates=fresh.map(inc=>({inc,rows:available.filter(p=>predicate(inc,p))}));
+  const counts=new Map();
+  for(const {rows} of candidates)for(const p of rows)counts.set(p.id,(counts.get(p.id)||0)+1);
+  for(const {inc,rows} of candidates)if(rows.length===1&&counts.get(rows[0].id)===1){
+   const prev=rows[0];matches.set(inc,{prev,exactCue});used.add(prev.id);
   }
+ }
+ if(srtMode){
+  matchUnique((inc,p)=>sameCue(inc,p)&&sameText(inc,p),true);
+  // Identical text AND time cannot encode different speakers in SRT. When the
+  // cues are indistinguishable, retain the previous stable order.
+  for(const inc of incoming){
+   if(matches.has(inc))continue;
+   const pending=incoming.filter(x=>!matches.has(x)&&sameText(x,inc)&&sameBase(x,inc));
+   const prior=eligible.filter(p=>!used.has(p.id)&&sameCue(inc,p)&&sameText(inc,p));
+   if(prior.length>0&&pending.every(x=>prior.every(p=>sameCue(x,p)))){
+    pending.slice(0,prior.length).forEach((x,i)=>{matches.set(x,{prev:prior[i],exactCue:true});used.add(prior[i].id);});
+   }
+  }
+  matchUnique(sameCue,true);
+  matchUnique(sameText);
+ }else{
+  matchUnique((inc,p)=>sameBase(inc,p)&&sameText(inc,p));
+  matchUnique(sameBase);
+  matchUnique(sameText);
+ }
+ for(const inc of incoming){
+  const match=matches.get(inc);if(!match)continue;
+  const {prev,exactCue}=match,start=inc.startSec,end=inc.endSec;
+  Object.assign(inc,{id:prev.id,sourceText:prev.sourceText,speakerId:prev.speakerId,voiceId:prev.voiceId,voiceSource:prev.voiceSource,model:prev.model,settings:structuredClone(prev.settings),offsetSec:prev.offsetSec,muted:prev.muted});
+  // SRT export contains EFFECTIVE time (offset and actual audio length). Do not apply offset twice.
+  if(srtMode&&exactCue&&validLine(prev)){inc.startSec=prev.startSec;inc.endSec=prev.endSec;}
+  else if(srtMode){
+   const shift=Number(prev.offsetSec)||0;
+   inc.startSec=start-shift;inc.endSec=end-shift;
+   // If the original offset is incompatible with the new cue, reset it rather
+   // than clamping the underlying time and silently changing the requested cue.
+   if(!validLine(inc)||Math.abs(effective(inc)-start)>.0015){inc.offsetSec=0;inc.startSec=start;inc.endSec=end;}
+  }
+  const h=await hashLine(inc);
+  if(prev.tts.hash===h&&prev.tts.audioKey&&await read(storeName,prev.tts.audioKey))inc.tts={...prev.tts,status:'ready',error:''};
+  else inc.tts={...blankTts(),hash:h};
  }
  if(srtMode)incoming.push(...old.filter(p=>p.muted&&!used.has(p.id)));
  if(incoming.length>MAX_LINES)throw Error('После сохранения выключенных реплик превышен лимит 240.');
  incoming.sort((a,b)=>a.startSec-b.startSec);
- project.lines=incoming;await save();draw();note('Импортировано '+incoming.length+' реплик.');
+ project.lines=incoming;overlap();await save();draw();note('Импортировано '+incoming.length+' реплик.');
 }
 async function importText(s){if(s.includes('-->'))return mergeLines(parseSrt(s),true);const step=Number($('textStep').value);if(!Number.isFinite(step)||step<.1||step>60)throw Error('Шаг от 0,1 до 60 секунд');return mergeLines(s.replace(/\r/g,'').split('\n').map(x=>x.trim()).filter(Boolean).map((text,i)=>makeLine(i*step,(i+1)*step,text)))}
 function srt(){return project.lines.filter(l=>!l.muted&&l.customText.trim()&&validLine(l)).map(l=>({l,...cueTimes(l)})).filter(l=>l.end>l.start).sort((a,b)=>a.start-b.start).map((x,i)=>i+1+'\n'+stamp(x.start)+' --> '+stamp(x.end)+'\n'+x.l.customText.trim().replaceAll('-->','—')).join('\n\n')+'\n'}
