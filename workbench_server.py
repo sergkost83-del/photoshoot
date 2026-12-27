@@ -3,11 +3,15 @@ Keys are supplied per request; source/MP3 files exist in isolated temporary dire
 No access to PRO+, CONTROL, browser profiles or Fotoshoot's existing storage.
 """
 from __future__ import annotations
-import argparse, email.message, hashlib, hmac, http.server, ipaddress, json, math, mimetypes, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
+import argparse, email.message, hashlib, logging, hmac, http.server, ipaddress, json, math, mimetypes, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PORT = 18791
+VERSION = "v2026.12.27-35"
+RUN_MODE = "interactive"
+INSTALLATION = hashlib.sha256(os.path.normcase(str(ROOT)).encode("utf-8")).hexdigest()
+LOG = logging.getLogger("workbench")
 MAX_VIDEO = 250 * 1024**2
 MAX_LINK = 100 * 1024**2
 MAX_AUDIO = 10 * 1024**2
@@ -49,7 +53,7 @@ def ff(args, timeout=1800, cwd=None):
 def probe(path):
     if not FFPROBE: raise Problem("FFprobe не найден в PATH.")
     try:
-        p=subprocess.run([FFPROBE,"-v","error","-show_streams","-show_format","-of","json",str(path)],capture_output=True,timeout=45,check=True)
+        p=subprocess.run([FFPROBE,"-v","error","-show_streams","-show_format","-of","json",str(path)],capture_output=True,timeout=45,check=True,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         data=json.loads(p.stdout); duration=float(data["format"]["duration"])
         if not math.isfinite(duration) or duration<=0: raise ValueError()
         return duration, data.get("streams",[])
@@ -340,6 +344,8 @@ def import_url(data, wd):
     if p.returncode or not candidates:
         error=p.stderr.decode("utf8","replace").lower()
         reason="auth_required" if any(x in error for x in ("sign in","login","cookie","private","authentication")) else "age_gate" if "age" in error and "restrict" in error else "geo_blocked" if "region" in error or "country" in error else "size_limit" if "filesize" in error else "no_video"
+        http_code=re.search(r"http(?:\s+error|\s+status)?[ :]+(4\d\d|5\d\d)\b",error)
+        LOG.warning("URL import failed: %s; HTTP=%s",reason,http_code.group(1) if http_code else "unknown")
         raise Problem(reason+": Сайт не предоставил доступный ролик. Загрузите разрешённый MP4 вручную. Ограничения не обходятся.")
     src=max(candidates,key=lambda f:f.stat().st_size)
     if src.stat().st_size>MAX_LINK:raise Problem("size_limit: видео больше 100 МиБ.")
@@ -364,7 +370,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=="/":
             return self.send(200,"text/html; charset=utf-8",(ROOT/"workbench.html").read_bytes().replace(b"__WORKBENCH_TOKEN__",TOKEN.encode()))
         if self.path=="/workbench.js":return self.send(200,"application/javascript; charset=utf-8",(ROOT/"workbench.js").read_bytes())
-        if self.path=="/api/status":return self.json(200,{"ok":True,"ffmpeg":bool(FFMPEG and FFPROBE),"yt_dlp":bool(shutil.which("yt-dlp")),"spicy":bool(os.getenv("SPICY_API_KEY") or os.getenv("SPICYAPI_API_KEY")),"geminiVoices":GEMINI_VOICES,"openrouter":bool(os.getenv("OPENROUTER_API_KEY")),"elevenDirect":bool(os.getenv("ELEVENLABS_API_KEY"))})
+        if self.path=="/api/status":return self.json(200,{"ok":True,"service":"FotoshootWorkbenchLocal","version":VERSION,"launchMode":RUN_MODE,"installation":INSTALLATION,"busy":RENDER_LOCK.locked() or PAID_LOCK.locked(),"ffmpeg":bool(FFMPEG and FFPROBE),"yt_dlp":bool(shutil.which("yt-dlp")),"spicy":bool(os.getenv("SPICY_API_KEY") or os.getenv("SPICYAPI_API_KEY")),"geminiVoices":GEMINI_VOICES,"openrouter":bool(os.getenv("OPENROUTER_API_KEY")),"elevenDirect":bool(os.getenv("ELEVENLABS_API_KEY"))})
         return self.json(404,{"error":"Не найдено."})
     def do_POST(self):
         if not self.safe_host() or self.headers.get("Origin")!=f"http://127.0.0.1:{self.server.server_port}" or not hmac.compare_digest(self.headers.get("X-Workbench-Token",""),TOKEN):return self.json(403,{"error":"Откройте локальную вкладку Fotoshoot."})
@@ -400,7 +406,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError,ConnectionResetError):pass
         except (Problem,ValueError,TypeError,KeyError,json.JSONDecodeError) as e:
             self.json(400,{"error":str(e) if isinstance(e,Problem) else "Некорректный запрос или файл."})
-        except Exception:
+        except Exception as exc:
+            LOG.error("Local request failed: %s",type(exc).__name__)
             self.json(500,{"error":"Ошибка локального сервера. Проверьте файлы, FFmpeg и свободное место."})
 
 def main():
