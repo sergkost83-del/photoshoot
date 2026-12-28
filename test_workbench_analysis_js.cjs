@@ -17,3 +17,24 @@ vm.runInContext(fs.readFileSync(__dirname+'/workbench.js','utf8').split("$('vide
 })()`,ctx);
 assert(x.rejected&&x.untouched);assert.equal(x.batch,0);assert.equal(x.after[0].id,x.ids[0]);assert.equal(x.after[0].src,'Hello there');assert.equal(x.after[0].text,'Привет!');assert.equal(x.after[0].start,1.2);assert.equal(x.after[0].end,2.9);assert.equal(x.after[0].speaker,'speaker_1');assert.equal(x.after[0].status,'idle');assert.equal(x.after[1].key,'keep');assert.equal(x.after[2].text,'Muted');assert.match(x.srt,/00:00:01,200 --> 00:00:02,900/);console.log('OK: source text and speaker IDs, exact timing, rejected duplicate translation, unchanged MP3 cache, original SRT.');
 })().catch(e=>{console.error(e);process.exitCode=1});
+;(async()=>{
+ const x=await vm.runInContext(`(async()=>{
+  let batch=[{id:'a',text:'Hello'}],store=new Map(),calls=[],confirms=0;
+  let hash='translate_'+[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(batch))))].map(x=>x.toString(16).padStart(2,'0')).join('');
+  read=async(_s,k)=>store.get(k);write=async(_s,k,v)=>{store.set(k,structuredClone(v))};
+  store.set(hash,{id:'old',taskId:'job_old',state:'pending',createdAt:Date.now()});
+  analysisJson=async(path,data)=>{calls.push({path,taskId:data.taskId,formatVersion:data.formatVersion});return {state:'succeeded',lines:[{id:'a',text:'Привет'}]}};
+  let got=await translationBatch(batch,'fake');
+  let reused=calls.length===1&&calls[0].taskId==='job_old'&&got[0].text==='Привет';
+  store.set(hash,{id:'old',taskId:'job_old',state:'pending',createdAt:Date.now()});calls=[];
+  globalThis.confirm=()=>{confirms++;return false};
+  analysisJson=async(path,data)=>{calls.push({path,taskId:data.taskId});return {state:'invalid_output',retryable:true,message:'bad JSON',cost:'0.001'}};
+  let refused=false;try{await translationBatch(batch,'fake')}catch{refused=true}
+  let noNew=refused&&confirms===1&&calls.length===1&&store.get(hash).taskId==='job_old';
+  let rejected=false;calls=[];confirms=0;store.set(hash,{id:'old',taskId:'job_old',state:'pending',createdAt:Date.now()});
+  analysisJson=async(path,data)=>{calls.push(path);return {state:'rejected',message:'provider refused'}};
+  try{await translationBatch(batch,'fake')}catch{rejected=true}
+  return {reused,noNew,rejected:rejected&&confirms===0&&calls.length===1&&store.get(hash).state==='rejected'};
+ })()`,ctx);
+ assert(x.reused&&x.noNew&&x.rejected);console.log('OK: old paid ID recovered with GET only, invalid format never creates a new task without approval, rejection is terminal.');
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,5 +1,5 @@
 'use strict';
-const WORKBENCH_VERSION='v2026.12.28-38';
+const WORKBENCH_VERSION='v2026.12.28-39';
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name=wb-token]').content;
 const MAX_VIDEO=250*1024**2,MAX_AUDIO=10*1024**2,MAX_LINES=240;
@@ -259,21 +259,43 @@ async function resetAsr(){
 async function translationBatch(lines,key){
  const hash='translate_'+[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(lines))))].map(x=>x.toString(16).padStart(2,'0')).join('');
  let job=await read('jobs',hash);
- if(job&&['failed','expired','canceled','cancelled'].includes(job.state))job=null;
- if(!job){job={id:'translate_'+uid(),createdAt:Date.now(),state:'pending'};await write('jobs',hash,job)}
- if(!job.taskId){
-  if(Date.now()-job.createdAt>23*3600000)throw Error('Старый перевод с неизвестным результатом. Проверьте историю SpicyAPI.');
-  const out=await analysisJson('/api/workbench/translate',{authorized:true,key,requestId:job.id,lines});
-  if(!out.taskId)throw Error('Нет ID задачи перевода. Повтор использует тот же ID операции.');
-  job={...job,taskId:out.taskId,state:out.state};await write('jobs',hash,job);
+ // Recover a paid v37/v38 result before creating any new request.
+ // Explicit provider rejection is final; no resubmission or fallback.
+ if(job?.state==='rejected')throw Error('Провайдер отклонил перевод. Исходные реплики сохранены; повтор не выполняется.');
+ if(job&&['failed','expired','canceled','cancelled'].includes(job.state)){
+  throw Error('Предыдущая задача перевода завершилась: '+job.state+'. Проверьте её в SpicyAPI; новый запрос не отправлен.');
  }
- for(let i=0;i<60;i++){
-  const out=await analysisJson('/api/workbench/translate/status',{key,taskId:job.taskId,lines});job.state=out.state;await write('jobs',hash,job);
-  if(out.state==='succeeded')return out.lines;
-  if(!ASR_ACTIVE.includes(out.state))throw Error('Перевод завершился: '+out.state+'. Непереведённые реплики сохранены.');
-  await new Promise(r=>setTimeout(r,2000));
+ let retried=false;
+ for(;;){
+  if(!job){job={id:'translate_'+uid(),createdAt:Date.now(),state:'pending',formatVersion:2};await write('jobs',hash,job)}
+  if(job.state==='invalid_output'&&!job.retryable)throw Error(job.message||'Провайдер не вернул структурированный перевод. Оригинал сохранён.');
+  if(!job.taskId){
+   if(Date.now()-job.createdAt>23*3600000)throw Error('Старый перевод с неизвестным результатом. Проверьте историю SpicyAPI.');
+   const out=await analysisJson('/api/workbench/translate',{authorized:true,key,requestId:job.id,formatVersion:job.formatVersion||1,lines});
+   if(!out.taskId)throw Error('Нет ID задачи перевода. Повтор использует тот же ID операции.');
+   job={...job,taskId:out.taskId,state:out.state};await write('jobs',hash,job);
+  }
+  let retry=false;
+  for(let i=0;i<60;i++){
+   const out=await analysisJson('/api/workbench/translate/status',{key,taskId:job.taskId,lines});
+   job.state=out.state;job.message=out.message||'';job.retryable=out.retryable===true;job.cost=out.cost||'';await write('jobs',hash,job);
+   if(out.state==='succeeded')return out.lines;
+   if(out.state==='rejected')throw Error(out.message||'Провайдер отклонил перевод; повтор не выполняется.');
+   if(out.state==='invalid_output'){
+    // A structural failure, not a refusal. Ask once before a separate paid request.
+    if(out.retryable&&!retried&&!job.previous&&confirm('Существующая задача вернула повреждённый JSON. Перевести заново только эти '+lines.length+' реплик в строгом формате? Это отдельный платный запрос. Остальные реплики и таймкоды не изменятся.')){
+     const prior={taskId:job.taskId,state:job.state,cost:job.cost};
+     job={id:'translate_'+uid(),createdAt:Date.now(),state:'pending',formatVersion:2,previous:prior};
+     await write('jobs',hash,job);retried=true;retry=true;break;
+    }
+    throw Error(out.message||'Ответ не прошёл проверку. Исходные реплики сохранены.');
+   }
+   if(!ASR_ACTIVE.includes(out.state))throw Error('Перевод завершился: '+out.state+'. Непереведённые реплики сохранены.');
+   await new Promise(r=>setTimeout(r,2000));
+  }
+  if(retry)continue;
+  throw Error('Перевод ещё выполняется. Следующий запуск продолжит ту же задачу.');
  }
- throw Error('Перевод ещё выполняется. Следующий запуск продолжит ту же задачу.');
 }
 function translationBatches(lines){
  let batches=[],batch=[],chars=0;

@@ -54,13 +54,35 @@ def run():
                 inp=api.call_args.args[3]
                 assert inp['model']==w.CHAT_MODEL and inp['input']['response_format']=={'type':'json_object'}
                 assert json.loads(inp['input']['messages'][1]['content'])['lines']==rows
+                post('/api/workbench/translate',{**tr,'formatVersion':2})
+                fmt=api.call_args.args[3]['input']['response_format']
+                assert fmt['type']=='json_schema' and fmt['json_schema']['strict']
+                assert fmt['json_schema']['schema']['properties']['lines']['items']['properties']['id']['enum']==['a','b']
+
             status={'key':'fake-local-test','taskId':'job_trans','lines':rows}
             translated=[{'id':'b','text':'До свидания'},{'id':'a','text':'Привет'}]
             with patch.object(w,'spicy_request',return_value={'state':'succeeded','model':w.CHAT_MODEL,'output':{'text':json.dumps({'lines':translated})}}):
                 assert [x['text'] for x in post('/api/workbench/translate/status',status)['lines']]==['Привет','До свидания']
             with patch.object(w,'spicy_request',return_value={'state':'succeeded','output':{'text':json.dumps({'lines':[translated[0],translated[0]]})}}):
-                try:post('/api/workbench/translate/status',status);raise AssertionError('Duplicated IDs allowed')
-                except urllib.error.HTTPError as e:assert e.code==400
+                result=post('/api/workbench/translate/status',status)
+                assert result['state']=='invalid_output' and result['retryable'] and 'lines' not in result
+            for payload in [
+                chr(96)*3+'json\n'+json.dumps({'lines':translated})+'\n'+chr(96)*3,
+                json.dumps(translated),
+                json.dumps({'translations':[{'id':'b','translation':'До свидания'},{'id':'a','translation':'Привет'}]}),
+                json.dumps({'a':'Привет','b':'До свидания'}),
+                json.dumps(json.dumps({'lines':translated})),
+            ]:
+                with patch.object(w,'spicy_request',return_value={'state':'succeeded','output':{'text':payload}}) as api:
+                    result=post('/api/workbench/translate/status',status)
+                    assert [x['text'] for x in result['lines']]==['Привет','До свидания']
+                    assert api.call_count==1 and api.call_args.args[0]=='GET'
+            for payload,retry in [('{"lines":',True),('I cannot fulfill this request.',False),('{"refusal":"No"}',False),('{"a":"one","a":"two","b":"three"}',True)]:
+                with patch.object(w,'spicy_request',return_value={'state':'succeeded','output':{'text':payload}}):
+                    result=post('/api/workbench/translate/status',status)
+                    assert result['state']=='invalid_output' and result['retryable']==retry and 'lines' not in result
+            with patch.object(w,'spicy_request',return_value={'state':'failed','errorCode':'content_rejected'}):
+                assert post('/api/workbench/translate/status',status)['state']=='rejected'
             try:post('/api/workbench/scenes',{'threshold':.22},True,False);raise AssertionError('Missing token accepted')
             except urllib.error.HTTPError as e:assert e.code==403
             s.shutdown()
