@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PORT = 18791
-VERSION = "v2026.12.28-37"
+VERSION = "v2026.12.28-38"
 RUN_MODE = "interactive"
 INSTALLATION = hashlib.sha256(os.path.normcase(str(ROOT)).encode("utf-8")).hexdigest()
 LOG = logging.getLogger("workbench")
@@ -31,6 +31,18 @@ GEMINI_PACES = ("","natural","rapid_fire","the_drift","staccato")
 DEFAULT_RUSSIAN = "Speak the Russian transcript naturally, as a native Russian speaker. Read the text exactly as written. Do not speak these instructions."
 
 class Problem(Exception): pass
+
+def load_assets(root=ROOT):
+    html=(Path(root)/"workbench.html").read_bytes()
+    js=(Path(root)/"workbench.js").read_bytes()
+    if VERSION.encode() not in html or VERSION.encode() not in js:
+        raise Problem("Файлы обработчика разных версий. Запустите обновление заново.")
+    return html.replace(b"__WORKBENCH_TOKEN__",TOKEN.encode()),js
+
+# Serve one immutable release per running process. Replacing files on disk
+# cannot silently mix a newer UI with an older backend.
+HTML_ASSET, JS_ASSET = load_assets()
+
 
 def number(x, low, high, label):
     if isinstance(x, bool): raise Problem(label)
@@ -539,8 +551,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.safe_host():return self.json(403,{"error":"Недопустимый Host."})
         if self.path=="/":
-            return self.send(200,"text/html; charset=utf-8",(ROOT/"workbench.html").read_bytes().replace(b"__WORKBENCH_TOKEN__",TOKEN.encode()))
-        if self.path=="/workbench.js":return self.send(200,"application/javascript; charset=utf-8",(ROOT/"workbench.js").read_bytes())
+            return self.send(200,"text/html; charset=utf-8",HTML_ASSET)
+        if self.path=="/workbench.js":return self.send(200,"application/javascript; charset=utf-8",JS_ASSET)
         if self.path=="/api/status":return self.json(200,{"ok":True,"service":"FotoshootWorkbenchLocal","version":VERSION,"launchMode":RUN_MODE,"installation":INSTALLATION,"busy":RENDER_LOCK.locked() or PAID_LOCK.locked(),"ffmpeg":bool(FFMPEG and FFPROBE),"yt_dlp":bool(shutil.which("yt-dlp")),"spicy":bool(os.getenv("SPICY_API_KEY") or os.getenv("SPICYAPI_API_KEY")),"geminiVoices":GEMINI_VOICES,"openrouter":bool(os.getenv("OPENROUTER_API_KEY")),"elevenDirect":bool(os.getenv("ELEVENLABS_API_KEY"))})
         return self.json(404,{"error":"Не найдено."})
     def do_POST(self):

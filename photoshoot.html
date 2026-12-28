@@ -699,7 +699,7 @@
 
 <script>
 (() => {
-  const APP_VERSION = 'v2026.12.28-37';
+  const APP_VERSION = 'v2026.12.28-38';
   const GITHUB_REPO = 'sergkost83-del/photoshoot';
   const FOUNTAIN_PRIVATE_DEFAULT = ''; // Optional personal offline build; never publish the private image in the repository.
   const DB_NAME = 'PhotoshootStudioDB_v1';
@@ -4505,10 +4505,10 @@
   cinemaBind();
   // Isolated local service. Never move the original editor to another origin.
   const wbLauncher=document.createElement("dialog");wbLauncher.id="workbenchLaunch";
-  wbLauncher.innerHTML=`<h3>🎛 Обработка видео</h3><p>Первый запуск: скачайте и распакуйте локальный пакет, запустите <b>start_workbench.bat</b>. Python и FFmpeg работают на вашем ПК. Старые библиотеки и кино-редактор не меняются.</p><div class="workbench-launch-actions"><button type="button" id="wbLaunchOpen">Открыть редактор</button><button type="button" id="wbLaunchGet">Скачать локальный пакет</button><button type="button" id="wbLaunchClose">Закрыть</button></div><p>Если вкладка не открывается, сначала запустите локальный сервер.</p>`;document.body.appendChild(wbLauncher);
+  wbLauncher.innerHTML=`<h3>🎛 Обработка видео</h3><p>Первый запуск или обновление: скачайте и запустите <b>workbench_update.bat</b>. Он сам установит и откроет нужную версию. Проекты сохраняются.</p><div class="workbench-launch-actions"><button type="button" id="wbLaunchOpen">Открыть редактор</button><button type="button" id="wbLaunchGet">Скачать обновление в 1 клик</button><button type="button" id="wbLaunchClose">Закрыть</button></div><p>Если вкладка не открывается, запустите скачанное обновление.</p>`;document.body.appendChild(wbLauncher);
   $("btnOpenWorkbench").onclick=()=>wbLauncher.showModal();
   $("wbLaunchOpen").onclick=()=>{window.open("http://127.0.0.1:18791/","_blank","noopener,noreferrer");wbLauncher.close();};
-  $("wbLaunchGet").onclick=()=>window.open("https://github.com/"+GITHUB_REPO+"/releases/download/"+APP_VERSION+"/workbench_local.zip","_blank","noopener,noreferrer");
+  $("wbLaunchGet").onclick=()=>window.open("https://github.com/"+GITHUB_REPO+"/releases/download/"+APP_VERSION+"/workbench_update.bat","_blank","noopener,noreferrer");
   $("wbLaunchClose").onclick=()=>wbLauncher.close();
 
   wdBind();

@@ -11,7 +11,18 @@ permissions:
   contents: write
 
 jobs:
+  windows-workbench:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test real Windows Workbench update and idle listener
+        run: python test_workbench_launch.py --windows
+
   release:
+    needs: windows-workbench
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,15 +53,17 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq ffmpeg
           fi
-          python3 -m py_compile workbench_server.py workbench_control.py workbench_background.pyw
+          python3 -m py_compile workbench_server.py workbench_control.py workbench_background.pyw workbench_launch.py build_workbench_update.py
           node --check workbench.js
           node test_workbench_js.cjs
           node test_workbench_analysis_js.cjs
           python3 test_workbench.py
           python3 test_workbench_analysis.py
           python3 test_workbench_control.py
-          zip -j workbench_local.zip workbench_server.py workbench.html workbench.js start_workbench.bat WORKBENCH_README.txt workbench_background.pyw workbench_control.py install_autostart.bat start_background.bat stop_background.bat restart_background.bat remove_autostart.bat
+          python3 test_workbench_launch.py
+          zip -j workbench_local.zip workbench_server.py workbench.html workbench.js start_workbench.bat WORKBENCH_README.txt workbench_background.pyw workbench_control.py install_autostart.bat start_background.bat stop_background.bat restart_background.bat remove_autostart.bat workbench_launch.py
           unzip -t workbench_local.zip
+          python3 build_workbench_update.py workbench_local.zip workbench_update.bat
 
       - name: Create or Update Release
         uses: softprops/action-gh-release@v2
@@ -62,4 +75,5 @@ jobs:
             version.json
             cinema_ffmpeg.zip
             workbench_local.zip
+            workbench_update.bat
           make_latest: true
