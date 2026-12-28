@@ -1,5 +1,5 @@
 'use strict';
-const WORKBENCH_VERSION='v2026.12.28-40';
+const WORKBENCH_VERSION='v2026.12.28-41';
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name=wb-token]').content;
 const MAX_VIDEO=250*1024**2,MAX_AUDIO=10*1024**2,MAX_LINES=240;
@@ -43,7 +43,7 @@ function timeline(){const el=$('timeline');el.replaceChildren();let d=project.so
 function syncClock(){const v=$('video');$('clock').textContent=fmt(v.currentTime)+' / '+fmt(project.source.durationSec);if($('playhead')&&project.source.durationSec)$('playhead').style.left=clamp(v.currentTime/project.source.durationSec*100,0,100)+'%'}
 function voiceWarning(l){if(l.voiceSource==='spicy_gemini'){if(!GEMINI_VOICES.includes(l.voiceId))return 'Выберите голос Gemini.';if(!($('spicyKey').value||'').trim()&&!caps.spicy)return 'Введите ключ SpicyAPI.';return ''}if(l.voiceSource==='voicelab_direct'&&!$('elevenKey').value.trim()&&!caps.elevenDirect)return 'Нужен прямой ключ ElevenLabs для собственного голоса.';if(l.voiceSource==='openrouter'&&!$('routerKey').value.trim()&&!caps.openrouter)return 'Нужен ключ OpenRouter.';if(!/^[A-Za-z0-9_-]{1,80}$/.test(l.voiceId))return 'Укажите ID голоса.';return ''}
 async function hashLine(l){const s=l.settings;const v={text:l.customText.trim(),voiceId:l.voiceId,voiceSource:l.voiceSource,model:l.model,settings:l.voiceSource==='spicy_gemini'?{instructions:s.instructions||RUSSIAN_INSTRUCTIONS,geminiStyle:s.geminiStyle||'',pace:s.pace||'',temperature:Number(s.temperature??.7)}:{stability:s.stability,similarity_boost:s.similarity_boost,style:s.style,speed:s.speed,use_speaker_boost:s.use_speaker_boost}};return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(v))))].map(x=>x.toString(16).padStart(2,'0')).join('')}
-function setBusy(on,voiceQueue=false){busy=on;for(const id of ['sourceControls','keyControls','mixControls','importControls','voiceControls','analysisControls'])$(id).disabled=on;for(const id of ['addNow','generateAll','clearProject','renderVideo','exportSrt','exportProject'])$(id).disabled=on;$('stopQueue').disabled=!on||!voiceQueue;draw();drawCatalog();drawAnalysis()}
+function setBusy(on,voiceQueue=false){busy=on;for(const id of ['sourceControls','keyControls','mixControls','importControls','voiceControls','analysisControls'])$(id).disabled=on;for(const id of ['addNow','generateAll','clearProject','renderVideo','quickRender','exportSrt','exportProject'])$(id).disabled=on;$('stopQueue').disabled=!on||!voiceQueue;draw();drawCatalog();drawAnalysis()}
 function mixView(){let m=project.mix;for(const k of ['preset','originalVolume','voicesVolume'])$(k).value=m[k];for(const k of ['ducking','muteOriginal','subtitlesOnly'])$(k).checked=m[k];$('subtitles').checked=m.exportMovTextSrt;$('origValue').textContent=Math.round(m.originalVolume*100)+'%';$('voicesValue').textContent=Math.round(m.voicesVolume*100)+'%'}
 function modelOptions(l){return (l.voiceSource==='spicy_gemini'?[GEMINI_MODEL]:l.voiceSource==='voicelab_direct'?['eleven_multilingual_v2']:['elevenlabs/eleven-v4','elevenlabs/eleven-v4-turbo','elevenlabs/eleven-multilingual-v2']).map(v=>'<option '+(l.model===v?'selected':'')+'>'+v+'</option>').join('')}
 function settingsFields(l){
@@ -76,7 +76,41 @@ async function sampleVoice(id){
  const audio=$('voicePreview');audio.pause();if(previewURL)URL.revokeObjectURL(previewURL);previewURL=URL.createObjectURL(blob);audio.src=previewURL;audio.hidden=false;$('voicePreviewStatus').textContent='AI-голос: '+voiceLabel(id)+' · сохранённый русский образец';await audio.play().catch(()=>{});
  }catch(e){if(/^Gemini TTS: (failed|expired|cancelled|canceled),/.test(e.message))await settleJob(key,'terminal');$('voicePreviewStatus').textContent=e.message;note(e.message,true);}finally{setBusy(false)}
 }
-function draw(){overlap();timeline();const box=$('lines');box.innerHTML=project.lines.map((l,i)=>`<article class="line" id="${l.id}"><div class="lineTitle"><b>#${i+1} · ${fmt(effective(l))} · ${esc(speakerLabel(l.speakerId))}</b><span class="${l.tts.status==='error'?'error':l.tts.status==='ready'?'ok':'muted'}">${esc(l.tts.status)} ${l.tts.actualSec?l.tts.actualSec.toFixed(2)+' с':''} ${l.tts.overlapSec?' · наложение '+l.tts.overlapSec+' с':''}</span></div><fieldset ${busy?'disabled':''}><div class="row"><label>Начало <input data-f="startSec" type="number" min="0" step=".01" value="${l.startSec}"></label><label>Конец <input data-f="endSec" type="number" min="0" step=".01" value="${l.endSec}"></label><label>Сдвиг <input data-f="offsetSec" type="number" min="-5" max="5" step=".1" value="${l.offsetSec}"></label><label><input data-f="muted" type="checkbox" ${l.muted?'checked':''}>Без голоса / субтитра</label></div>${l.sourceText?'<div class="muted source-transcript">Оригинал: '+esc(l.sourceText)+'</div>':''}<textarea data-f="customText" maxlength="4000" placeholder="Текст реплики для озвучки">${esc(l.customText)}</textarea><div class="lineControls"><label>Движок<select data-f="voiceSource"><option value="spicy_gemini" ${l.voiceSource==='spicy_gemini'?'selected':''}>Gemini Flash · SpicyAPI</option><option value="openrouter" ${l.voiceSource==='openrouter'?'selected':''}>OpenRouter</option><option value="voicelab_direct" ${l.voiceSource==='voicelab_direct'?'selected':''}>ElevenLabs напрямую</option></select></label><label>Голос ${l.voiceSource==='spicy_gemini'?'<select data-f="voiceId">'+geminiOptions(l)+'</select>':'<input type="text" data-f="voiceId" value="'+esc(l.voiceId)+'" placeholder="alice / ID голоса">'}</label><select data-f="model">${modelOptions(l)}</select></div><details><summary>Голос и эмоции</summary>${settingsFields(l)}</details><div class="row"><button data-act="gen">Озвучить / проверить кэш</button><button data-act="voiceSpeaker" ${!l.speakerId||l.speakerId==='speaker_unknown'?'disabled':''}>Голос всем репликам говорящего</button><button data-act="audio">Загрузить свой MP3</button><input type="file" data-audio accept="audio/mpeg,.mp3" hidden><button data-act="play" ${l.tts.status!=='ready'?'disabled':''}>▶ Реплика</button><button data-act="seek">▶ В видео</button><button data-act="remove" class="danger">Удалить</button></div></fieldset><div class="muted">${l.tts.error?'<span class="error">'+esc(l.tts.error)+'</span>':esc(voiceWarning(l))} ${!validLine(l)?'<span class="warning">Неверный интервал</span>':''}</div></article>`).join('') || '<p class="muted">Добавьте первую реплику или импортируйте SRT. Ничего не генерируется автоматически.</p>';
+let dialogueSaveTimer=null;
+function flushDialogueEdit(){
+ if(dialogueSaveTimer!==null){clearTimeout(dialogueSaveTimer);dialogueSaveTimer=null;return save()}
+ return saveChain;
+}
+function editDialogueText(line,value){
+ if(typeof value!=='string'||line.customText===value)return false;
+ line.customText=value;line.tts=blankTts();
+ if(dialogueSaveTimer!==null)clearTimeout(dialogueSaveTimer);
+ dialogueSaveTimer=setTimeout(()=>{dialogueSaveTimer=null;save()},220);
+ return true;
+}
+function sizeDialogue(el,on){
+ if(!el?.style)return;
+ el.style.height='';
+ if(on)el.style.height=Math.max(34,el.scrollHeight+2)+'px';
+}
+function resizeCompactTextareas(){
+ const box=$('lines');
+ if(!box?.classList?.contains('dialog-compact'))return;
+ for(const el of box.querySelectorAll('textarea[data-f="customText"]'))sizeDialogue(el,true);
+}
+function setCompactDialogues(on,{persist=true}={}){
+ const box=$('lines'),toggle=$('compactDialogues');
+ if(!box||!toggle)return;
+ toggle.checked=!!on;box.classList.toggle('dialog-compact',!!on);
+ for(const el of box.querySelectorAll('textarea[data-f="customText"]'))sizeDialogue(el,!!on);
+ if(persist){try{localStorage.setItem('fotoshoot_workbench_compact',on?'1':'0')}catch{};flushDialogueEdit()}
+ // CSS only: all existing editable inputs remain the same DOM nodes.
+}
+function initCompactDialogues(){
+ let on=false;try{on=localStorage.getItem('fotoshoot_workbench_compact')==='1'}catch{}
+ setCompactDialogues(on,{persist:false});
+}
+function draw(){overlap();timeline();const box=$('lines');box.innerHTML=project.lines.map((l,i)=>`<article class="line" id="${l.id}"><div class="lineTitle"><b>#${i+1} · ${fmt(effective(l))} · ${esc(speakerLabel(l.speakerId))}</b><span class="${l.tts.status==='error'?'error':l.tts.status==='ready'?'ok':'muted'}">${esc(l.tts.status)} ${l.tts.actualSec?l.tts.actualSec.toFixed(2)+' с':''} ${l.tts.overlapSec?' · наложение '+l.tts.overlapSec+' с':''}</span></div><fieldset ${busy?'disabled':''}><div class="row"><label>Начало <input data-f="startSec" type="number" min="0" step=".01" value="${l.startSec}"></label><label>Конец <input data-f="endSec" type="number" min="0" step=".01" value="${l.endSec}"></label><label>Сдвиг <input data-f="offsetSec" type="number" min="-5" max="5" step=".1" value="${l.offsetSec}"></label><label><input data-f="muted" type="checkbox" ${l.muted?'checked':''}>Без голоса / субтитра</label></div>${l.sourceText?'<div class="muted source-transcript">Оригинал: '+esc(l.sourceText)+'</div>':''}<textarea data-f="customText" maxlength="4000" placeholder="Текст реплики для озвучки">${esc(l.customText)}</textarea><div class="lineControls"><label>Движок<select data-f="voiceSource"><option value="spicy_gemini" ${l.voiceSource==='spicy_gemini'?'selected':''}>Gemini Flash · SpicyAPI</option><option value="openrouter" ${l.voiceSource==='openrouter'?'selected':''}>OpenRouter</option><option value="voicelab_direct" ${l.voiceSource==='voicelab_direct'?'selected':''}>ElevenLabs напрямую</option></select></label><label>Голос ${l.voiceSource==='spicy_gemini'?'<select data-f="voiceId">'+geminiOptions(l)+'</select>':'<input type="text" data-f="voiceId" value="'+esc(l.voiceId)+'" placeholder="alice / ID голоса">'}</label><select data-f="model">${modelOptions(l)}</select></div><details><summary>Голос и эмоции</summary>${settingsFields(l)}</details><div class="row"><button data-act="gen">Озвучить / проверить кэш</button><button data-act="voiceSpeaker" ${!l.speakerId||l.speakerId==='speaker_unknown'?'disabled':''}>Голос всем репликам говорящего</button><button data-act="audio">Загрузить свой MP3</button><input type="file" data-audio accept="audio/mpeg,.mp3" hidden><button data-act="play" ${l.tts.status!=='ready'?'disabled':''}>▶ Реплика</button><button data-act="seek">▶ В видео</button><button data-act="remove" class="danger">Удалить</button></div></fieldset><div class="muted">${l.tts.error?'<span class="error">'+esc(l.tts.error)+'</span>':esc(voiceWarning(l))} ${!validLine(l)?'<span class="warning">Неверный интервал</span>':''}</div></article>`).join('') || '<p class="muted">Добавьте первую реплику или импортируйте SRT. Ничего не генерируется автоматически.</p>';resizeCompactTextareas();
 }
 async function request(path,body,isForm=false){let res=await fetch(path,{method:'POST',headers:{'X-Workbench-Token':token,...(!isForm?{'Content-Type':'application/json'}:{})},body:isForm?body:JSON.stringify(body)});if(!res.ok){let error;try{error=(await res.json()).error}catch{}throw Error(error||'HTTP '+res.status)}return res.blob()}
 async function measure(blob,kind='audio'){return new Promise((ok,no)=>{const m=document.createElement(kind);const url=URL.createObjectURL(blob);let finished=false;function done(err,d){if(finished)return;finished=true;clearTimeout(timer);m.removeAttribute('src');m.load();URL.revokeObjectURL(url);err?no(err):ok(d)}const timer=setTimeout(()=>done(Error('Не удалось прочитать длительность')),12000);m.preload='metadata';m.onloadedmetadata=()=>Number.isFinite(m.duration)&&m.duration>0?done(null,m.duration):done(Error('Недопустимая длительность'));m.onerror=()=>done(Error('Формат не воспроизводится. Нормализуйте видео в MP4.'));m.src=url})}
@@ -151,13 +185,88 @@ async function mergeLines(incoming,srtMode=false){
 async function importText(s){if(s.includes('-->'))return mergeLines(parseSrt(s),true);const step=Number($('textStep').value);if(!Number.isFinite(step)||step<.1||step>60)throw Error('Шаг от 0,1 до 60 секунд');return mergeLines(s.replace(/\r/g,'').split('\n').map(x=>x.trim()).filter(Boolean).map((text,i)=>makeLine(i*step,(i+1)*step,text)))}
 function srt(){return project.lines.filter(l=>!l.muted&&l.customText.trim()&&validLine(l)).map(l=>({l,...cueTimes(l)})).filter(l=>l.end>l.start).sort((a,b)=>a.start-b.start).map((x,i)=>i+1+'\n'+stamp(x.start)+' --> '+stamp(x.end)+'\n'+x.l.customText.trim().replaceAll('-->','—')).join('\n\n')+'\n'}
 function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
-async function generate(ids){if(busy||!ids.length)return;setBusy(true,true);stopRequested=false;let n=0;
-try{let work=[];for(const id of ids){const l=project.lines.find(x=>x.id===id);if(!l||l.muted||!l.customText.trim()||!validLine(l))continue;let hash=await hashLine(l);let cached=l.tts.hash===hash&&l.tts.audioKey?await read(storeName,l.tts.audioKey):await read(storeName,hash);work.push({l,hash,cached,cachedKey:cached&&l.tts.hash===hash&&l.tts.audioKey?l.tts.audioKey:hash})}if(!work.length){note('Нет действительных реплик для озвучки.');return}const missing=work.filter(x=>!x.cached),paid=missing.length;
-for(const job of missing){const warn=voiceWarning(job.l);if(warn){qnote(warn);return}}
-if(stopRequested)return;
-if(paid&&!confirm('До '+paid+' платных запросов TTS. Готовый кэш используется без повторной оплаты. Для Gemini резерв до $0,2112 за запрос, списывается только фактическая длительность. Продолжить?'))return;
-for(const job of work){if(stopRequested)break;const {l,hash,cached}=job;l.tts={...blankTts(),status:'generating',hash};qnote('Озвучка '+(n+1)+' / '+work.length);draw();try{let blob=cached;if(!blob){blob=await request('/api/workbench/tts',{text:l.customText.trim(),voiceId:l.voiceId,voiceSource:l.voiceSource,model:l.model,settings:l.settings,key:l.voiceSource==='spicy_gemini'?$('spicyKey').value.trim():l.voiceSource==='openrouter'?$('routerKey').value.trim():$('elevenKey').value.trim(),requestId:l.voiceSource==='spicy_gemini'?await stableJob(hash):undefined});if(blob.size>MAX_AUDIO)throw Error('MP3 слишком большой');await write(storeName,hash,blob);if(l.voiceSource==='spicy_gemini')await settleJob(hash,'settled')}let actual=await measure(blob);let key=job.cachedKey||hash;l.tts={...blankTts(),hash,audioKey:key,actualSec:actual,status:'ready'};await save();n++;draw()}catch(e){if(l.voiceSource==='spicy_gemini'&&/^Gemini TTS: (failed|expired|cancelled|canceled),/.test(e.message))await settleJob(hash,'terminal');l.tts={...blankTts(),hash,status:'error',error:e.message};await save();qnote('Остановлено: '+e.message);return}}qnote((stopRequested?'Остановлено. ':'Готово. ')+n+'/'+work.length+' реплик проверены.')}finally{stopRequested=false;setBusy(false)}}
-async function render(){if(!sourceBlob)throw Error('Загрузите видео');if(project.lines.some(l=>!validLine(l)&&!l.muted))throw Error('Исправьте неверные таймкоды.');if(overlap()&&!project.mix.subtitlesOnly&&!confirm('Есть наложения голосов. Продолжить без автоматической обрезки реплик?'))return;const fd=new FormData();fd.append('video',sourceBlob,'source.mp4');const lines=[];let total=sourceBlob.size;
+async function planVoices(ids){
+ const work=[],missing=new Map();
+ for(const id of ids){
+  const l=project.lines.find(x=>x.id===id);
+  if(!l||l.muted||!l.customText.trim()||!validLine(l))continue;
+  const hash=await hashLine(l);
+  let cached=null,cachedKey=hash;
+  if(l.tts.hash===hash&&l.tts.audioKey){
+   cached=await read(storeName,l.tts.audioKey);
+   if(cached)cachedKey=l.tts.audioKey;
+  }
+  if(!cached)cached=await read(storeName,hash);
+  if(l.tts.status==='ready'&&l.tts.hash===hash&&l.tts.audioKey===cachedKey&&cached)continue;
+  const job={l,hash,cached,cachedKey};work.push(job);
+  if(!cached&&!missing.has(hash))missing.set(hash,job);
+ }
+ return {work,missing:[...missing.values()]};
+}
+async function generate(ids,{quick=false}={}){
+ if(busy)return false;
+ setBusy(true,true);stopRequested=false;let n=0;
+ try{
+  const {work,missing}=await planVoices(ids),paid=missing.length;
+  if(!work.length){qnote('Все необходимые реплики уже озвучены.');return true}
+  for(const job of missing){
+   const warn=voiceWarning(job.l);if(warn){qnote(warn);return false}
+   if(quick&&job.l.voiceSource==='spicy_gemini'){
+    const prior=await read('jobs',job.hash);
+    if(prior?.state==='terminal'){qnote('Одна из задач завершилась ошибкой. Проверьте её реплику; готовая озвучка сохранена.');return false}
+   }
+  }
+  if(stopRequested)return false;
+  const gemini=missing.filter(j=>j.l.voiceSource==='spicy_gemini');
+  const rough=gemini.reduce((sum,j)=>sum+Math.max(0,j.l.endSec-j.l.startSec),0)*.00032;
+  const estimate=paid?'Новых запросов до '+paid+(gemini.length?'; Gemini ≈ $'+rough.toFixed(3)+' по исходным таймкодам':'')+'. Фактическая цена зависит от длительности. ':'Все голоса из кэша. ';
+  qnote(estimate+'Подготовка…');
+  for(const job of work){
+   if(stopRequested)return false;
+   const {l,hash}=job;let cached=job.cached,cachedKey=job.cachedKey;
+   // Recheck here: repeated identical text+voice can be cached by an earlier
+   // slot in this very queue, even when both were missing at planning time.
+   if(!cached){cached=await read(storeName,hash);cachedKey=hash}
+   if(stopRequested)return false;
+   l.tts={...blankTts(),status:'generating',hash};qnote(estimate+'Озвучка '+(n+1)+' / '+work.length);draw();
+   try{
+    let blob=cached;
+    if(!blob){
+     const requestId=l.voiceSource==='spicy_gemini'?await stableJob(hash):undefined;
+     if(stopRequested){l.tts=blankTts();await save();return false}
+     blob=await request('/api/workbench/tts',{text:l.customText.trim(),voiceId:l.voiceId,voiceSource:l.voiceSource,model:l.model,settings:l.settings,key:l.voiceSource==='spicy_gemini'?$('spicyKey').value.trim():l.voiceSource==='openrouter'?$('routerKey').value.trim():$('elevenKey').value.trim(),requestId});
+     if(blob.size>MAX_AUDIO)throw Error('MP3 слишком большой');
+     await write(storeName,hash,blob);if(l.voiceSource==='spicy_gemini')await settleJob(hash,'settled');cachedKey=hash;
+    }
+    const actual=await measure(blob);l.tts={...blankTts(),hash,audioKey:cachedKey,actualSec:actual,status:'ready'};
+    await save();n++;draw();
+   }catch(e){
+    if(l.voiceSource==='spicy_gemini'&&/^Gemini TTS: (failed|expired|cancelled|canceled),/.test(e.message))await settleJob(hash,'terminal');
+    l.tts={...blankTts(),hash,status:'error',error:e.message};await save();qnote('Остановлено на реплике №'+(project.lines.indexOf(l)+1)+': '+e.message);return false;
+   }
+  }
+  if(stopRequested){qnote('Остановлено. '+n+'/'+work.length+' реплик сохранены.');return false}
+  qnote('Готово: '+n+'/'+work.length+' реплик проверены.');return true;
+ }finally{if(stopRequested)qnote('Остановлено после текущей. Готовая озвучка сохранена.');stopRequested=false;setBusy(false)}
+}
+async function voiceAndRender(){
+ if(busy)return;
+ if(!sourceBlob)throw Error('Сначала загрузите видео.');
+ if(project.lines.some(l=>!l.muted&&!validLine(l)))throw Error('Исправьте неверные таймкоды перед озвучкой.');
+ if(!project.mix.subtitlesOnly&&!await generate(project.lines.map(l=>l.id),{quick:true}))return;
+ if(busy)return;
+ // No hidden spend: only this explicit button can start the paid queue.
+ // Overlaps remain visible in the editor; do not silently shift or cut speech.
+ setBusy(true);try{
+  const overlaps=project.mix.subtitlesOnly?0:overlap();
+  const warning=overlaps?' Есть наложения: '+overlaps+'; таймкоды остаются исходными.':'';
+  qnote('FFmpeg собирает MP4…'+warning);
+  await render({quick:true});qnote('Готовый MP4 собран.'+warning);
+ }catch(e){qnote('Сборка остановлена: '+e.message);throw e}
+ finally{setBusy(false)}
+}
+
+async function render({quick=false}={}){if(!sourceBlob)throw Error('Загрузите видео');if(project.lines.some(l=>!validLine(l)&&!l.muted))throw Error('Исправьте неверные таймкоды.');if(overlap()&&!project.mix.subtitlesOnly&&!quick&&!confirm('Есть наложения голосов. Продолжить без автоматической обрезки реплик?'))return;const fd=new FormData();fd.append('video',sourceBlob,'source.mp4');const lines=[];let total=sourceBlob.size;
 for(const l of project.lines){const {tts,...rest}=l;let audioField=null;if(!l.muted&&!project.mix.subtitlesOnly&&l.customText.trim()){let hash=await hashLine(l);if(tts.status!=='ready'||tts.hash!==hash||!tts.audioKey)throw Error('Есть реплики без актуальной озвучки.');const blob=await read(storeName,tts.audioKey);if(!blob)throw Error('MP3 отсутствует. Повторите озвучку.');audioField='audio_'+l.id;fd.append(audioField,blob,l.id+'.mp3');total+=blob.size}lines.push({...rest,audioField,actualSec:tts.actualSec})}
 if(total>345*1024**2)throw Error('Суммарные вложения слишком большие (до 350 МиБ с учётом накладных данных).');fd.append('project_json',JSON.stringify({schemaVersion:1,source:project.source,mix:project.mix,lines}));note('FFmpeg собирает MP4 на компьютере…');const result=await request('/api/workbench/render',fd,true);if(resultURL)URL.revokeObjectURL(resultURL);resultURL=URL.createObjectURL(result);const name='Fotoshoot_dub_'+new Date().toISOString().replaceAll(/[:.]/g,'-')+'.mp4';$('result').textContent='Готово: '+(result.size/1024**2).toFixed(1)+' МиБ. Исходник не изменён.';const a=document.createElement('a');a.href=resultURL;a.download=name;a.textContent='↓ Скачать готовый MP4';$('resultLink').replaceChildren(a);a.click();note('MP4 собран.')}
 async function purge(){if(busy||!confirm('Удалить исходник, реплики и весь кэш только этой Обработки видео? Файлы на диске, остальные вкладки и ПРО+ не изменятся.'))return;await saveChain.catch(()=>{});await new Promise((ok,no)=>{const t=db.transaction([storeName,'project','source'],'readwrite');for(const s of [storeName,'project','source'])t.objectStore(s).clear();t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error)});if(monitor){monitor.pause();monitor=null}if(resultURL)URL.revokeObjectURL(resultURL);resultURL='';$('result').textContent='';$('resultLink').replaceChildren();project=defaults();sourceBlob=null;setSourcePreview();mixView();draw();note('Проект и его кэш очищены.')}
@@ -345,11 +454,12 @@ $('videoFile').onchange=()=>withBusy(async()=>{let file=$('videoFile').files[0];
 $('normalizeVideo').onclick=()=>withBusy(async()=>{if(!sourceBlob)throw Error('Выберите исходник');let fd=new FormData();fd.append('video',sourceBlob,'source');let b=await request('/api/media/normalize',fd,true);await replaceSource(b,project.source.localFileName.replace(/\.[^.]+$/,'.mp4'),project.source.type,project.source.url,true)});
 $('importUrl').onclick=()=>withBusy(async()=>{if(!$('rights').checked)throw Error('Подтвердите право на обработку');let url=$('url').value.trim();note('Загрузка разрешённого видео…');let b=await request('/api/video/import-url',{url,authorized:true});await replaceSource(b,'video_from_url.mp4','url',url,true);note('Видео загружено.')});
 $('addNow').onclick=()=>addLine(true);$('addLine').onclick=()=>addLine();
-$('generateAll').onclick=()=>generate(project.lines.filter(l=>l.tts.status!=='ready').map(l=>l.id)).catch(e=>note(e.message,true));
+$('generateAll').onclick=()=>generate(project.lines.map(l=>l.id)).catch(e=>note(e.message,true));
 $('stopQueue').onclick=()=>{stopRequested=true;qnote('Остановка после текущей реплики…')};
 $('importSrt').onclick=()=>$('srtFile').click();$('srtFile').onchange=()=>withBusy(async()=>{const f=$('srtFile').files[0];if(f){if(f.size>2*1024**2)throw Error('SRT слишком большой');await importText(await f.text());$('srtFile').value=''}});
 $('loadText').onclick=()=>withBusy(()=>importText($('plainText').value));
-$('renderVideo').onclick=()=>withBusy(render);
+$('quickRender').onclick=()=>voiceAndRender().catch(e=>note(e.message,true));
+$('renderVideo').onclick=()=>withBusy(()=>render());
 $('exportSrt').onclick=()=>download(new Blob([srt()],{type:'text/srt;charset=utf-8'}),'Fotoshoot_dub.srt');
 $('exportProject').onclick=()=>download(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),'Fotoshoot_dub_project.json');
 $('clearProject').onclick=()=>purge().then(drawAnalysis).catch(e=>note(e.message,true));
@@ -385,11 +495,21 @@ $('forgetSpicyKey').onclick=async()=>{
  catch(e){$('spicyKeyStatus').textContent=e.message}
 };
 for(const k of ['routerKey','elevenKey'])$(k).onchange=()=>draw();
-$('lines').addEventListener('change',async e=>{if(busy)return;const el=e.target,l=project.lines.find(x=>x.id===el.closest('.line')?.id);if(!l)return;try{if(el.matches('[data-audio]')){let blob=el.files[0];if(!blob)return;if(blob.size>MAX_AUDIO||!/\.mp3$/i.test(blob.name))throw Error('Выберите MP3 до 10 МиБ');let hash=await hashLine(l),actual=await measure(blob);const key='manual_'+uid();await write(storeName,key,blob);l.tts={...blankTts(),status:'ready',hash,audioKey:key,actualSec:actual};await save();draw();return}let key=el.dataset.f,setting=el.dataset.setting;if(key){let val=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;if(el.type==='number'&&!Number.isFinite(val))throw Error('Введите число');l[key]=val;if(key==='offsetSec')l.offsetSec=clamp(val,-5,5);if(key==='voiceSource'){l.voiceId=val==='spicy_gemini'?preferredVoice():val==='openrouter'?'alice':'';l.model=val==='spicy_gemini'?GEMINI_MODEL:val==='openrouter'?'elevenlabs/eleven-v4':'eleven_multilingual_v2';l.settings=val==='spicy_gemini'?geminiSettings():{stability:.5,similarity_boost:.8,style:0,speed:1,use_speaker_boost:true}}if(['startSec','endSec','offsetSec','muted'].includes(key)){await save();draw()}else if(key==='customText'){l.tts=blankTts();await save();if(!busy){overlap();timeline();const badge=el.closest('.line')?.querySelector('.lineTitle span');if(badge){badge.textContent='idle';badge.className='muted'}}}else await invalidate(l)}else if(setting){l.settings[setting]=el.type==='checkbox'?el.checked:['instructions','geminiStyle','pace'].includes(setting)?el.value:clamp(Number(el.value)||0,setting==='speed'?.7:0,setting==='temperature'?2:setting==='speed'?1.2:1);await invalidate(l)}}catch(err){note(err.message,true);draw()}});
+$('compactDialogues').onchange=()=>setCompactDialogues($('compactDialogues').checked);
+$('lines').addEventListener('input',e=>{
+ if(busy||e.target.dataset.f!=='customText')return;
+ const el=e.target,l=project.lines.find(x=>x.id===el.closest('.line')?.id);if(!l)return;
+ if(editDialogueText(l,el.value)){
+  const badge=el.closest('.line')?.querySelector('.lineTitle span');if(badge){badge.textContent='idle';badge.className='muted'}
+ }
+ if($('lines').classList.contains('dialog-compact'))sizeDialogue(el,true);
+});
+
+$('lines').addEventListener('change',async e=>{if(busy)return;const el=e.target,l=project.lines.find(x=>x.id===el.closest('.line')?.id);if(!l)return;try{if(el.matches('[data-audio]')){let blob=el.files[0];if(!blob)return;if(blob.size>MAX_AUDIO||!/\.mp3$/i.test(blob.name))throw Error('Выберите MP3 до 10 МиБ');let hash=await hashLine(l),actual=await measure(blob);const key='manual_'+uid();await write(storeName,key,blob);l.tts={...blankTts(),status:'ready',hash,audioKey:key,actualSec:actual};await save();draw();return}let key=el.dataset.f,setting=el.dataset.setting;if(key){let val=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;if(el.type==='number'&&!Number.isFinite(val))throw Error('Введите число');if(key==='customText'){editDialogueText(l,val);await flushDialogueEdit();if(!busy){overlap();timeline();const badge=el.closest('.line')?.querySelector('.lineTitle span');if(badge){badge.textContent=l.tts.status;badge.className=l.tts.status==='ready'?'ok':'muted'}}return}l[key]=val;if(key==='offsetSec')l.offsetSec=clamp(val,-5,5);if(key==='voiceSource'){l.voiceId=val==='spicy_gemini'?preferredVoice():val==='openrouter'?'alice':'';l.model=val==='spicy_gemini'?GEMINI_MODEL:val==='openrouter'?'elevenlabs/eleven-v4':'eleven_multilingual_v2';l.settings=val==='spicy_gemini'?geminiSettings():{stability:.5,similarity_boost:.8,style:0,speed:1,use_speaker_boost:true}}if(['startSec','endSec','offsetSec','muted'].includes(key)){await save();draw()}else await invalidate(l)}else if(setting){l.settings[setting]=el.type==='checkbox'?el.checked:['instructions','geminiStyle','pace'].includes(setting)?el.value:clamp(Number(el.value)||0,setting==='speed'?.7:0,setting==='temperature'?2:setting==='speed'?1.2:1);await invalidate(l)}}catch(err){note(err.message,true);draw()}});
 $('lines').addEventListener('click',async e=>{const btn=e.target.closest('button[data-act]');if(!btn||busy)return;const l=project.lines.find(x=>x.id===btn.closest('.line').id);if(!l)return;try{switch(btn.dataset.act){case'gen':await generate([l.id]);break;case'voiceSpeaker':await applySpeakerVoice(l);break;case'audio':btn.closest('.line').querySelector('[data-audio]').click();break;case'play':{let b=await read(storeName,l.tts.audioKey);if(!b)throw Error('MP3 не найден');if(monitor)monitor.pause();let u=URL.createObjectURL(b);monitor=new Audio(u);monitor.addEventListener('ended',()=>URL.revokeObjectURL(u),{once:true});monitor.addEventListener('pause',()=>URL.revokeObjectURL(u),{once:true});await monitor.play();break}case'seek':if(sourceBlob){$('video').currentTime=effective(l);await $('video').play()}break;case'remove':if(confirm('Удалить эту реплику? Кэш останется до очистки проекта.')){project.lines=project.lines.filter(x=>x.id!==l.id);await save();draw()}break}}catch(err){note(err.message,true)}});
 $('voiceSearch').oninput=drawCatalog;
 $('favOnly').onchange=drawCatalog;
 $('restoreVoices').onclick=async()=>{if(busy)return;try{for(const id of GEMINI_VOICES)if(voiceMeta(id).hidden)voiceCatalog.items[id]={...voiceMeta(id),hidden:false};await saveCatalog();draw();drawCatalog();note('Скрытые голоса восстановлены.')}catch(e){note(e.message,true)}};
 $('voiceList').addEventListener('click',async e=>{const btn=e.target.closest('button[data-va]');if(!btn||busy)return;let id=btn.closest('[data-voice]').dataset.voice;try{if(btn.dataset.va==='listen')await sampleVoice(id);else await updateCatalog(id,btn.dataset.va)}catch(err){note(err.message,true)}});
-window.addEventListener('pagehide',()=>{if(previewURL)URL.revokeObjectURL(previewURL);if(sourceURL)URL.revokeObjectURL(sourceURL);if(resultURL)URL.revokeObjectURL(resultURL);if(monitor)monitor.pause()});
-(async()=>{try{caps=await fetch('/api/status').then(r=>r.json());$('wbVersion').textContent=(caps.version||'Старая версия')+(caps.launchMode==='background'?' · тихий запуск':'');$('health').textContent=caps.ffmpeg?'FFmpeg подключён':'FFmpeg / FFprobe не найдены';$('health').className=caps.ffmpeg?'ok':'warning';$('keyInfo').textContent='yt-dlp: '+(caps.yt_dlp?'установлен':'не установлен (для ссылок)');renderKeyStatus();db=await openDB();voiceCatalog=await read('voices','catalog')||{selected:'Kore',items:{}};project=await read('project','current')||defaults();sourceBlob=await read('source','current')||null;for(const l of project.lines){if(['queued','generating'].includes(l.tts.status)){l.tts.status='error';l.tts.error='Предыдущая сессия прервана. Проверьте баланс перед повтором.'}if(l.tts.status==='ready'&&!await read(storeName,l.tts.audioKey))l.tts=blankTts()}setSourcePreview();mixView();draw();drawCatalog();drawAnalysis();if(caps.version!==WORKBENCH_VERSION){note('Запущена прежняя версия сервера. Нажмите «Обновить обработчик» и запустите скачанный файл.',true);setBusy(true);$('wbUpdate').hidden=false;return}await save();note('Готово к работе.')}catch(e){note('Не удалось запустить: '+e.message,true);setBusy(true)}})();
+window.addEventListener('pagehide',()=>{flushDialogueEdit();if(previewURL)URL.revokeObjectURL(previewURL);if(sourceURL)URL.revokeObjectURL(sourceURL);if(resultURL)URL.revokeObjectURL(resultURL);if(monitor)monitor.pause()});
+(async()=>{try{caps=await fetch('/api/status').then(r=>r.json());$('wbVersion').textContent=(caps.version||'Старая версия')+(caps.launchMode==='background'?' · тихий запуск':'');$('health').textContent=caps.ffmpeg?'FFmpeg подключён':'FFmpeg / FFprobe не найдены';$('health').className=caps.ffmpeg?'ok':'warning';$('keyInfo').textContent='yt-dlp: '+(caps.yt_dlp?'установлен':'не установлен (для ссылок)');renderKeyStatus();db=await openDB();voiceCatalog=await read('voices','catalog')||{selected:'Kore',items:{}};project=await read('project','current')||defaults();sourceBlob=await read('source','current')||null;for(const l of project.lines){if(['queued','generating'].includes(l.tts.status)){l.tts.status='error';l.tts.error='Предыдущая сессия прервана. Проверьте баланс перед повтором.'}if(l.tts.status==='ready'&&!await read(storeName,l.tts.audioKey))l.tts=blankTts()}setSourcePreview();mixView();draw();initCompactDialogues();drawCatalog();drawAnalysis();if(caps.version!==WORKBENCH_VERSION){note('Запущена прежняя версия сервера. Нажмите «Обновить обработчик» и запустите скачанный файл.',true);setBusy(true);$('wbUpdate').hidden=false;return}await save();note('Готово к работе.')}catch(e){note('Не удалось запустить: '+e.message,true);setBusy(true)}})();

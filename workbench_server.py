@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PORT = 18791
-VERSION = "v2026.12.28-40"
+VERSION = "v2026.12.28-41"
 RUN_MODE = "interactive"
 INSTALLATION = hashlib.sha256(os.path.normcase(str(ROOT)).encode("utf-8")).hexdigest()
 LOG = logging.getLogger("workbench")
