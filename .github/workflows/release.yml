@@ -27,6 +27,9 @@ jobs:
           echo "tag=$TAG" >> $GITHUB_OUTPUT
           echo "{\"version\":\"$TAG\"}" > version.json
 
+      - name: Test cinema timing and reference isolation
+        run: node test_cinema_v36.cjs
+
       - name: Package local FFmpeg assembler
         run: |
           python3 -m py_compile assemble_cinema.py
