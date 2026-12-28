@@ -45,7 +45,9 @@ jobs:
           python3 -m py_compile workbench_server.py workbench_control.py workbench_background.pyw
           node --check workbench.js
           node test_workbench_js.cjs
+          node test_workbench_analysis_js.cjs
           python3 test_workbench.py
+          python3 test_workbench_analysis.py
           python3 test_workbench_control.py
           zip -j workbench_local.zip workbench_server.py workbench.html workbench.js start_workbench.bat WORKBENCH_README.txt workbench_background.pyw workbench_control.py install_autostart.bat start_background.bat stop_background.bat restart_background.bat remove_autostart.bat
           unzip -t workbench_local.zip
