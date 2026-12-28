@@ -166,9 +166,10 @@ def launch(source):
     if not c.wait_for(ready,seconds=25):
         fail("Новый обработчик не подтвердил запуск. Проекты не удалялись. Проверьте журнал workbench.log.")
     webbrowser.open(URL,new=0)
-    print("Fotoshoot",c.VERSION,"готов. Сохранённые проекты остаются в прежнем браузере.")
+    print("Fotoshoot",c.VERSION,"ready. Saved projects remain in your browser.")
 
 if __name__=="__main__":
+    if hasattr(sys.stdout,"reconfigure"):sys.stdout.reconfigure(encoding="utf-8",errors="replace")
     try:launch(Path(__file__).resolve().parent)
     except (c.ControlError,OSError,ValueError,subprocess.SubprocessError) as e:
         print("Ошибка:",str(e) if isinstance(e,c.ControlError) else type(e).__name__)
