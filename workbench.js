@@ -1,5 +1,5 @@
 'use strict';
-const WORKBENCH_VERSION='v2026.12.28-39';
+const WORKBENCH_VERSION='v2026.12.28-40';
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name=wb-token]').content;
 const MAX_VIDEO=250*1024**2,MAX_AUDIO=10*1024**2,MAX_LINES=240;
@@ -355,7 +355,36 @@ $('exportProject').onclick=()=>download(new Blob([JSON.stringify(project,null,2)
 $('clearProject').onclick=()=>purge().then(drawAnalysis).catch(e=>note(e.message,true));
 $('preset').onchange=()=>{let p=$('preset').value,m=project.mix;m.preset=p;if(p!=='custom'){m.muteOriginal=p==='clean_dub';m.ducking=p!=='clean_dub';m.originalVolume=p==='clean_dub'?0:p==='over_music'?.18:.35;m.voicesVolume=1}mixView();save()};
 for(const k of ['originalVolume','voicesVolume','ducking','muteOriginal','subtitles','subtitlesOnly'])$(k).onchange=()=>{project.mix[k==='subtitles'?'exportMovTextSrt':k]=['originalVolume','voicesVolume'].includes(k)?Number($(k).value):$(k).checked;if(['originalVolume','voicesVolume','ducking','muteOriginal'].includes(k))project.mix.preset='custom';mixView();save()};
-for(const k of ['spicyKey','routerKey','elevenKey'])$(k).onchange=()=>draw();
+function renderKeyStatus(){
+ const stored=caps.spicySaved===true,env=caps.spicyEnvironment===true,available=!!caps.spicyStorage;
+ $('spicyKey').placeholder=stored?'Ключ сохранён — вводить повторно не нужно':env?'Ключ настроен на сервере':'Ключ SpicyAPI';
+ $('spicyKeyStatus').textContent=stored?'Ключ сохранён защищённо. Доступен после перезапуска и обновления.':env?'Используется ключ, настроенный на этой машине.':available?'Введи ключ один раз — он сохранится автоматически.':'Защищённое хранилище недоступно; ключ действует в этой вкладке.';
+ $('saveSpicyKey').disabled=!available;$('forgetSpicyKey').disabled=!stored;
+}
+let keySavePromise=null;
+function saveKey(){
+ if(!caps.spicyStorage||!$('spicyKey').value.trim())return Promise.resolve();
+ if(keySavePromise)return keySavePromise;
+ const value=$('spicyKey').value.trim();
+ keySavePromise=(async()=>{
+  try{
+   const status=JSON.parse(await (await request('/api/workbench/key/save',{key:value})).text());
+   if(!status.spicySaved)throw Error('Сохранение ключа не подтверждено.');
+   Object.assign(caps,status);
+   if($('spicyKey').value.trim()===value)$('spicyKey').value='';
+   renderKeyStatus();draw();
+  }catch(e){$('spicyKeyStatus').textContent=e.message+' Ключ пока действует в этой вкладке.'}
+  finally{keySavePromise=null}
+ })();return keySavePromise;
+}
+$('spicyKey').onchange=()=>{draw();saveKey()};
+$('saveSpicyKey').onclick=()=>saveKey();
+$('forgetSpicyKey').onclick=async()=>{
+ if(!confirm('Удалить сохранённый ключ SpicyAPI с этой машины? Проекты и видео останутся.'))return;
+ try{await keySavePromise;const status=JSON.parse(await (await request('/api/workbench/key/forget',{confirmed:true})).text());Object.assign(caps,status);$('spicyKey').value='';renderKeyStatus();draw()}
+ catch(e){$('spicyKeyStatus').textContent=e.message}
+};
+for(const k of ['routerKey','elevenKey'])$(k).onchange=()=>draw();
 $('lines').addEventListener('change',async e=>{if(busy)return;const el=e.target,l=project.lines.find(x=>x.id===el.closest('.line')?.id);if(!l)return;try{if(el.matches('[data-audio]')){let blob=el.files[0];if(!blob)return;if(blob.size>MAX_AUDIO||!/\.mp3$/i.test(blob.name))throw Error('Выберите MP3 до 10 МиБ');let hash=await hashLine(l),actual=await measure(blob);const key='manual_'+uid();await write(storeName,key,blob);l.tts={...blankTts(),status:'ready',hash,audioKey:key,actualSec:actual};await save();draw();return}let key=el.dataset.f,setting=el.dataset.setting;if(key){let val=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;if(el.type==='number'&&!Number.isFinite(val))throw Error('Введите число');l[key]=val;if(key==='offsetSec')l.offsetSec=clamp(val,-5,5);if(key==='voiceSource'){l.voiceId=val==='spicy_gemini'?preferredVoice():val==='openrouter'?'alice':'';l.model=val==='spicy_gemini'?GEMINI_MODEL:val==='openrouter'?'elevenlabs/eleven-v4':'eleven_multilingual_v2';l.settings=val==='spicy_gemini'?geminiSettings():{stability:.5,similarity_boost:.8,style:0,speed:1,use_speaker_boost:true}}if(['startSec','endSec','offsetSec','muted'].includes(key)){await save();draw()}else if(key==='customText'){l.tts=blankTts();await save();if(!busy){overlap();timeline();const badge=el.closest('.line')?.querySelector('.lineTitle span');if(badge){badge.textContent='idle';badge.className='muted'}}}else await invalidate(l)}else if(setting){l.settings[setting]=el.type==='checkbox'?el.checked:['instructions','geminiStyle','pace'].includes(setting)?el.value:clamp(Number(el.value)||0,setting==='speed'?.7:0,setting==='temperature'?2:setting==='speed'?1.2:1);await invalidate(l)}}catch(err){note(err.message,true);draw()}});
 $('lines').addEventListener('click',async e=>{const btn=e.target.closest('button[data-act]');if(!btn||busy)return;const l=project.lines.find(x=>x.id===btn.closest('.line').id);if(!l)return;try{switch(btn.dataset.act){case'gen':await generate([l.id]);break;case'voiceSpeaker':await applySpeakerVoice(l);break;case'audio':btn.closest('.line').querySelector('[data-audio]').click();break;case'play':{let b=await read(storeName,l.tts.audioKey);if(!b)throw Error('MP3 не найден');if(monitor)monitor.pause();let u=URL.createObjectURL(b);monitor=new Audio(u);monitor.addEventListener('ended',()=>URL.revokeObjectURL(u),{once:true});monitor.addEventListener('pause',()=>URL.revokeObjectURL(u),{once:true});await monitor.play();break}case'seek':if(sourceBlob){$('video').currentTime=effective(l);await $('video').play()}break;case'remove':if(confirm('Удалить эту реплику? Кэш останется до очистки проекта.')){project.lines=project.lines.filter(x=>x.id!==l.id);await save();draw()}break}}catch(err){note(err.message,true)}});
 $('voiceSearch').oninput=drawCatalog;
@@ -363,4 +392,4 @@ $('favOnly').onchange=drawCatalog;
 $('restoreVoices').onclick=async()=>{if(busy)return;try{for(const id of GEMINI_VOICES)if(voiceMeta(id).hidden)voiceCatalog.items[id]={...voiceMeta(id),hidden:false};await saveCatalog();draw();drawCatalog();note('Скрытые голоса восстановлены.')}catch(e){note(e.message,true)}};
 $('voiceList').addEventListener('click',async e=>{const btn=e.target.closest('button[data-va]');if(!btn||busy)return;let id=btn.closest('[data-voice]').dataset.voice;try{if(btn.dataset.va==='listen')await sampleVoice(id);else await updateCatalog(id,btn.dataset.va)}catch(err){note(err.message,true)}});
 window.addEventListener('pagehide',()=>{if(previewURL)URL.revokeObjectURL(previewURL);if(sourceURL)URL.revokeObjectURL(sourceURL);if(resultURL)URL.revokeObjectURL(resultURL);if(monitor)monitor.pause()});
-(async()=>{try{caps=await fetch('/api/status').then(r=>r.json());$('wbVersion').textContent=(caps.version||'Старая версия')+(caps.launchMode==='background'?' · тихий запуск':'');$('health').textContent=caps.ffmpeg?'FFmpeg подключён':'FFmpeg / FFprobe не найдены';$('health').className=caps.ffmpeg?'ok':'warning';$('keyInfo').textContent='yt-dlp: '+(caps.yt_dlp?'установлен':'не установлен (для ссылок)');db=await openDB();voiceCatalog=await read('voices','catalog')||{selected:'Kore',items:{}};project=await read('project','current')||defaults();sourceBlob=await read('source','current')||null;for(const l of project.lines){if(['queued','generating'].includes(l.tts.status)){l.tts.status='error';l.tts.error='Предыдущая сессия прервана. Проверьте баланс перед повтором.'}if(l.tts.status==='ready'&&!await read(storeName,l.tts.audioKey))l.tts=blankTts()}setSourcePreview();mixView();draw();drawCatalog();drawAnalysis();if(caps.version!==WORKBENCH_VERSION){note('Запущена прежняя версия сервера. Нажмите «Обновить обработчик» и запустите скачанный файл.',true);setBusy(true);$('wbUpdate').hidden=false;return}await save();note('Готово к работе.')}catch(e){note('Не удалось запустить: '+e.message,true);setBusy(true)}})();
+(async()=>{try{caps=await fetch('/api/status').then(r=>r.json());$('wbVersion').textContent=(caps.version||'Старая версия')+(caps.launchMode==='background'?' · тихий запуск':'');$('health').textContent=caps.ffmpeg?'FFmpeg подключён':'FFmpeg / FFprobe не найдены';$('health').className=caps.ffmpeg?'ok':'warning';$('keyInfo').textContent='yt-dlp: '+(caps.yt_dlp?'установлен':'не установлен (для ссылок)');renderKeyStatus();db=await openDB();voiceCatalog=await read('voices','catalog')||{selected:'Kore',items:{}};project=await read('project','current')||defaults();sourceBlob=await read('source','current')||null;for(const l of project.lines){if(['queued','generating'].includes(l.tts.status)){l.tts.status='error';l.tts.error='Предыдущая сессия прервана. Проверьте баланс перед повтором.'}if(l.tts.status==='ready'&&!await read(storeName,l.tts.audioKey))l.tts=blankTts()}setSourcePreview();mixView();draw();drawCatalog();drawAnalysis();if(caps.version!==WORKBENCH_VERSION){note('Запущена прежняя версия сервера. Нажмите «Обновить обработчик» и запустите скачанный файл.',true);setBusy(true);$('wbUpdate').hidden=false;return}await save();note('Готово к работе.')}catch(e){note('Не удалось запустить: '+e.message,true);setBusy(true)}})();

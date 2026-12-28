@@ -86,9 +86,28 @@ http.server.ThreadingHTTPServer(("127.0.0.1",18791),H).serve_forever()
                 # Current version is reused, not restarted.
                 identity=w.inspect_listener(sid);w.launch(c.ROOT)
                 assert w.inspect_listener(sid)["pid"]==identity["pid"]
+                # Real DPAPI API and process restart, isolated fake test key.
+                import urllib.request
+                def local_post(path, data, valid=True):
+                    with urllib.request.urlopen(w.URL) as f:html=f.read().decode("utf-8")
+                    token=re.search(r'<meta name="wb-token" content="([^"]+)"',html).group(1)
+                    req=urllib.request.Request(w.URL.rstrip("/")+path,data=json.dumps(data).encode(),headers={"Content-Type":"application/json","Origin":w.URL.rstrip("/"),"X-Workbench-Token":token if valid else "invalid"})
+                    return json.load(urllib.request.urlopen(req,timeout=10))
+                fake="sk-spicy-test-placeholder-no-network"
+                out=local_post("/api/workbench/key/save",{"key":fake})
+                assert out["spicySaved"] and fake not in json.dumps(out)
+                assert c.status()["spicySaved"] and fake not in json.dumps(c.status())
+                stored=root/"Fotoshoot"/"credentials"/"spicyapi.dpapi"
+                assert stored.exists() and fake.encode() not in stored.read_bytes()
                 w.stop_previous(sid,target)
                 assert not c.port_open()
-            print("OK Windows: replaced actual legacy listener, correct new service, repeated launch reused process")
+                w.launch(c.ROOT)
+                assert c.status()["spicySaved"]
+                out=local_post("/api/workbench/key/forget",{"confirmed":True})
+                assert not out["spicySaved"] and not stored.exists()
+                w.stop_previous(sid,target)
+                assert not c.port_open()
+            print("OK Windows: real legacy replacement, process reuse, DPAPI credential continues after restart, forget works")
         finally:
             if proc.poll() is None:proc.terminate();proc.wait(timeout=10)
             if c.port_open() and w.known_status(c.status()):

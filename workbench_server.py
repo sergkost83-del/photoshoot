@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PORT = 18791
-VERSION = "v2026.12.28-39"
+VERSION = "v2026.12.28-40"
 RUN_MODE = "interactive"
 INSTALLATION = hashlib.sha256(os.path.normcase(str(ROOT)).encode("utf-8")).hexdigest()
 LOG = logging.getLogger("workbench")
@@ -270,8 +270,7 @@ def gemini_speech(data):
     text=data.get("text");voice=data.get("voiceId");model=data.get("model")
     if model!=GEMINI_MODEL or voice not in GEMINI_VOICES:raise Problem("Выберите голос из каталога Gemini Flash.")
     if not isinstance(text,str) or not 1<=len(text.strip())<=4000:raise Problem("Введите текст реплики 1–4000 символов.")
-    key=data.get("key") or os.getenv("SPICY_API_KEY") or os.getenv("SPICYAPI_API_KEY","")
-    if not isinstance(key,str) or not 1<=len(key)<=400 or any(ord(c)<33 or ord(c)>126 for c in key):raise Problem("Введите ключ SpicyAPI в локальной вкладке.")
+    key=spicy_key(data)
     idem=data.get("requestId")
     if not isinstance(idem,str) or not ID.fullmatch(idem):raise Problem("Неверный ID операции TTS.")
     settings=data.get("settings",{})
@@ -342,9 +341,116 @@ def synthesize(data):
 ASR_MODEL = "bytedance/seed-asr-2.0/speech-to-text"
 CHAT_MODEL = "google/gemini-3.8-flash/chat"
 ASR_LANGS = {"","en-US","en-GB","ru-RU","de-DE","fr-FR","es-ES","it-IT","pt-BR","ja-JP","ko-KR","zh-CN","uk-UA","pl-PL"}
+# Local user credential storage: DPAPI on Windows or an available Linux
+# Secret Service. No plaintext fallback, no secret in project/JS/status/logs.
+KEY_LOCK=threading.RLock()
+KEYRING_ATTRS=("application","FotoshootWorkbench","credential","spicyapi")
+
+def valid_spicy_key(key):
+    return isinstance(key,str) and 1<=len(key)<=400 and all(33<=ord(c)<=126 for c in key)
+
+def key_storage_kind():
+    if os.name=="nt" and os.getenv("LOCALAPPDATA"):return "windows"
+    if sys.platform.startswith("linux") and shutil.which("secret-tool") and os.getenv("DBUS_SESSION_BUS_ADDRESS"):return "keyring"
+    return ""
+
+def key_path():
+    root=os.getenv("LOCALAPPDATA")
+    if not root:raise Problem("Защищённое хранилище Windows недоступно.")
+    return Path(root)/"Fotoshoot"/"credentials"/"spicyapi.dpapi"
+
+def dpapi_transform(raw,protect):
+    import ctypes
+    from ctypes import wintypes
+    class Blob(ctypes.Structure):
+        _fields_=[("cbData",wintypes.DWORD),("pbData",ctypes.POINTER(ctypes.c_ubyte))]
+    buf=(ctypes.c_ubyte*len(raw)).from_buffer_copy(raw)
+    src=Blob(len(raw),ctypes.cast(buf,ctypes.POINTER(ctypes.c_ubyte)))
+    entropy_raw=b"FotoshootWorkbenchLocal:SpicyAPI:v1"
+    entropy_buf=(ctypes.c_ubyte*len(entropy_raw)).from_buffer_copy(entropy_raw)
+    entropy=Blob(len(entropy_raw),ctypes.cast(entropy_buf,ctypes.POINTER(ctypes.c_ubyte)))
+    out=Blob()
+    crypt=ctypes.WinDLL("crypt32",use_last_error=True)
+    kernel=ctypes.WinDLL("kernel32",use_last_error=True)
+    kernel.LocalFree.argtypes=[ctypes.c_void_p];kernel.LocalFree.restype=ctypes.c_void_p
+    # CRYPTPROTECT_UI_FORBIDDEN only; never use machine-wide encryption.
+    flags=1
+    try:
+        if protect:
+            fn=crypt.CryptProtectData
+            fn.argtypes=[ctypes.POINTER(Blob),wintypes.LPCWSTR,ctypes.POINTER(Blob),ctypes.c_void_p,ctypes.c_void_p,wintypes.DWORD,ctypes.POINTER(Blob)]
+            fn.restype=wintypes.BOOL
+            ok=fn(ctypes.byref(src),"Fotoshoot SpicyAPI",ctypes.byref(entropy),None,None,flags,ctypes.byref(out))
+        else:
+            fn=crypt.CryptUnprotectData
+            fn.argtypes=[ctypes.POINTER(Blob),ctypes.c_void_p,ctypes.POINTER(Blob),ctypes.c_void_p,ctypes.c_void_p,wintypes.DWORD,ctypes.POINTER(Blob)]
+            fn.restype=wintypes.BOOL
+            ok=fn(ctypes.byref(src),None,ctypes.byref(entropy),None,None,flags,ctypes.byref(out))
+        if not ok or not out.pbData or not out.cbData:raise Problem("Не удалось открыть защищённое хранилище Windows.")
+        return ctypes.string_at(out.pbData,out.cbData)
+    finally:
+        if out.pbData:
+            if not protect:ctypes.memset(out.pbData,0,out.cbData)
+            kernel.LocalFree(ctypes.cast(out.pbData,ctypes.c_void_p))
+        ctypes.memset(buf,0,len(raw))
+
+def secret_tool(args,value=None):
+    cmd=shutil.which("secret-tool")
+    if not cmd:raise Problem("Системное хранилище ключей недоступно.")
+    try:return subprocess.run([cmd,*args],input=value,capture_output=True,timeout=12,check=False)
+    except (OSError,subprocess.SubprocessError):raise Problem("Системное хранилище ключей недоступно.")
+
+def saved_spicy_key():
+    with KEY_LOCK:
+        kind=key_storage_kind()
+        try:
+            if kind=="windows":
+                p=key_path()
+                if not p.is_file():return ""
+                if p.stat().st_size>65536:raise Problem("Не удалось прочитать защищённый ключ.")
+                value=dpapi_transform(p.read_bytes(),False).decode("ascii")
+            elif kind=="keyring":
+                res=secret_tool(["lookup",*KEYRING_ATTRS])
+                value=res.stdout.decode("ascii").strip() if res.returncode==0 else ""
+            else:return ""
+        except (OSError,UnicodeError,Problem):return ""
+        return value if valid_spicy_key(value) else ""
+
+def remember_spicy_key(value):
+    if not valid_spicy_key(value):raise Problem("Введите корректный ключ SpicyAPI.")
+    with KEY_LOCK:
+        kind=key_storage_kind()
+        if kind=="windows":
+            p=key_path();p.parent.mkdir(parents=True,exist_ok=True)
+            blob=dpapi_transform(value.encode("ascii"),True)
+            if value!=dpapi_transform(blob,False).decode("ascii"):raise Problem("Не удалось проверить сохранение ключа.")
+            with tempfile.NamedTemporaryFile(prefix=".spicy_",dir=p.parent,delete=False) as f:
+                tmp=Path(f.name);f.write(blob)
+            try:os.replace(tmp,p)
+            finally:tmp.unlink(missing_ok=True)
+        elif kind=="keyring":
+            res=secret_tool(["store","--label=Fotoshoot SpicyAPI",*KEYRING_ATTRS],value.encode("ascii"))
+            if res.returncode or saved_spicy_key()!=value:raise Problem("Хранилище ключей не подтвердило сохранение.")
+        else:raise Problem("Защищённое хранилище недоступно. Ключ остаётся только в этой вкладке.")
+        return key_status()
+
+def forget_spicy_key():
+    with KEY_LOCK:
+        kind=key_storage_kind()
+        if kind=="windows":key_path().unlink(missing_ok=True)
+        elif kind=="keyring":
+            res=secret_tool(["clear",*KEYRING_ATTRS])
+            if res.returncode and saved_spicy_key():raise Problem("Не удалось удалить сохранённый ключ.")
+        return key_status()
+
+def key_status():
+    saved=bool(saved_spicy_key())
+    env=bool(os.getenv("SPICY_API_KEY") or os.getenv("SPICYAPI_API_KEY"))
+    return {"spicy":saved or env,"spicySaved":saved,"spicyEnvironment":env,"spicyStorage":key_storage_kind()}
+
 def spicy_key(data):
-    key=data.get("key") or os.getenv("SPICY_API_KEY") or os.getenv("SPICYAPI_API_KEY","")
-    if not isinstance(key,str) or not 1<=len(key)<=400 or any(ord(c)<33 or ord(c)>126 for c in key):
+    key=data.get("key") or saved_spicy_key() or os.getenv("SPICY_API_KEY") or os.getenv("SPICYAPI_API_KEY","")
+    if not valid_spicy_key(key):
         raise Problem("Введите ключ SpicyAPI в локальной вкладке.")
     return key
 
@@ -625,12 +731,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=="/":
             return self.send(200,"text/html; charset=utf-8",HTML_ASSET)
         if self.path=="/workbench.js":return self.send(200,"application/javascript; charset=utf-8",JS_ASSET)
-        if self.path=="/api/status":return self.json(200,{"ok":True,"service":"FotoshootWorkbenchLocal","version":VERSION,"launchMode":RUN_MODE,"installation":INSTALLATION,"busy":RENDER_LOCK.locked() or PAID_LOCK.locked(),"ffmpeg":bool(FFMPEG and FFPROBE),"yt_dlp":bool(shutil.which("yt-dlp")),"spicy":bool(os.getenv("SPICY_API_KEY") or os.getenv("SPICYAPI_API_KEY")),"geminiVoices":GEMINI_VOICES,"openrouter":bool(os.getenv("OPENROUTER_API_KEY")),"elevenDirect":bool(os.getenv("ELEVENLABS_API_KEY"))})
+        if self.path=="/api/status":return self.json(200,{"ok":True,"service":"FotoshootWorkbenchLocal","version":VERSION,"launchMode":RUN_MODE,"installation":INSTALLATION,"busy":RENDER_LOCK.locked() or PAID_LOCK.locked(),"ffmpeg":bool(FFMPEG and FFPROBE),"yt_dlp":bool(shutil.which("yt-dlp")),**key_status(),"geminiVoices":GEMINI_VOICES,"openrouter":bool(os.getenv("OPENROUTER_API_KEY")),"elevenDirect":bool(os.getenv("ELEVENLABS_API_KEY"))})
         return self.json(404,{"error":"Не найдено."})
     def do_POST(self):
         if not self.safe_host() or self.headers.get("Origin")!=f"http://127.0.0.1:{self.server.server_port}" or not hmac.compare_digest(self.headers.get("X-Workbench-Token",""),TOKEN):return self.json(403,{"error":"Откройте локальную вкладку Fotoshoot."})
         try:
             length=int(self.headers.get("Content-Length",0))
+            if self.path in ("/api/workbench/key/save","/api/workbench/key/forget"):
+                if not 0<length<=2048:raise Problem("Некорректный запрос ключа.")
+                data=json.loads(self.rfile.read(length))
+                if not isinstance(data,dict):raise Problem("Некорректный запрос ключа.")
+                if self.path.endswith("/save") and set(data)=={"key"}:
+                    return self.json(200,remember_spicy_key(data["key"]))
+                if self.path.endswith("/forget") and data=={"confirmed":True}:
+                    return self.json(200,forget_spicy_key())
+                raise Problem("Некорректный запрос ключа.")
             if self.path=="/api/workbench/tts":
                 if not 0<length<=32768:raise Problem("Неверный размер запроса.")
                 data=json.loads(self.rfile.read(length))

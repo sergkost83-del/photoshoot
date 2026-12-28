@@ -10,7 +10,7 @@ PORT = 18791
 NAME = "FotoshootWorkbenchLocal"
 MARKER = "Fotoshoot local workbench; managed by workbench_control.py; v1"
 NS = "http://schemas.microsoft.com/windows/2004/02/mit/task"
-VERSION = "v2026.12.28-39"
+VERSION = "v2026.12.28-40"
 ET.register_namespace("", NS)
 
 class ControlError(Exception):

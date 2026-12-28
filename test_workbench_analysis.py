@@ -30,6 +30,32 @@ def run():
                 h={'Content-Type':ct,'Origin':origin,'X-Workbench-Token':w.TOKEN if authorized else 'bad'}
                 return json.load(urllib.request.urlopen(urllib.request.Request(origin+path,body,h),timeout=120))
             assert post('/api/workbench/scenes',{'threshold':.22},True)['scenes']==scenes
+            # HTTP contract: status never includes plaintext; token and origin required.
+            fake="sk-spicy-test-placeholder-no-network"
+            keyfile=wd/"spicyapi.dpapi"
+            def mock_dpapi(raw,protect):return bytes(x^0xA5 for x in raw)
+            with patch.object(w,"key_storage_kind",return_value="windows"),patch.object(w,"key_path",return_value=keyfile),patch.object(w,"dpapi_transform",side_effect=mock_dpapi):
+                try:post('/api/workbench/key/save',{'key':fake},authorized=False);raise AssertionError('Key write without CSRF')
+                except urllib.error.HTTPError as e:assert e.code==403
+                assert not keyfile.exists()
+                saved=post('/api/workbench/key/save',{'key':fake})
+                assert saved['spicySaved'] and fake not in json.dumps(saved)
+                assert fake.encode() not in keyfile.read_bytes()
+                assert w.spicy_key({})==fake
+                assert w.spicy_key({'key':'temporary-override'})=='temporary-override'
+                assert w.saved_spicy_key()==fake
+                state=json.load(urllib.request.urlopen(origin+'/api/status'))
+                assert state['spicySaved'] and fake not in json.dumps(state)
+                try:post('/api/workbench/key/forget',{'confirmed':False});raise AssertionError('Unconfirmed forget')
+                except urllib.error.HTTPError as e:assert e.code==400
+                assert keyfile.exists()
+                assert not post('/api/workbench/key/forget',{'confirmed':True})['spicySaved']
+                assert not keyfile.exists()
+            with patch.object(w,'key_storage_kind',return_value=''),patch.dict(w.os.environ,{'SPICY_API_KEY':'env-fake-key'}):
+                assert w.spicy_key({})=='env-fake-key'
+                try:post('/api/workbench/key/save',{'key':fake});raise AssertionError('Plaintext fallback')
+                except urllib.error.HTTPError as e:assert e.code==400
+
             def fake_upload(path,key):
                 dur,streams=w.probe(path)
                 assert 5.9<dur<6.2 and streams[0]['codec_name']=='mp3' and streams[0]['channels']==1
